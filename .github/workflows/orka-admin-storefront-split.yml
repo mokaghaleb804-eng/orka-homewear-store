@@ -7,6 +7,7 @@ on:
       - '.github/workflows/orka-admin-storefront-split.yml'
       - 'checkout/storefront-checkout-form.mjs'
       - 'tests/checkout-qa/verify-pages-release.mjs'
+      - 'scripts/publish-pages-release.sh'
 permissions:
   contents: read
 concurrency:
@@ -34,7 +35,7 @@ jobs:
           npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
           "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
           node tests/checkout-qa/verify-pages-release.mjs admin
-      - name: Publish the storefront and verify checkout on the official domain
+      - name: Publish the storefront and verify the cart opens direct checkout
         env:
           ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
