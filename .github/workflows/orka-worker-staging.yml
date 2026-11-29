@@ -8,6 +8,9 @@ on:
       - 'config/catalog-launch-draft.json'
       - 'config/shipping-launch-draft.json'
       - '.github/workflows/orka-worker-staging.yml'
+concurrency:
+  group: orka-worker-staging
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -32,6 +35,18 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           npx --yes wrangler@4 deploy --config wrangler.toml
+      - name: Provision checkout quote signing key when absent
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 secret list --config wrangler.toml --format json > "$RUNNER_TEMP/orka-worker-secrets.json"
+          jq -e 'type == "array"' "$RUNNER_TEMP/orka-worker-secrets.json" > /dev/null
+          if ! jq -e 'any(.[]; .name == "CHECKOUT_QUOTE_SECRET")' "$RUNNER_TEMP/orka-worker-secrets.json" > /dev/null; then
+            openssl rand -hex 32 | npx --yes wrangler@4 secret put CHECKOUT_QUOTE_SECRET --config wrangler.toml
+          fi
       - name: Verify checkout stays disabled
         run: |
           curl --fail --retry 5 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -e '.checkoutEnabled == false'
