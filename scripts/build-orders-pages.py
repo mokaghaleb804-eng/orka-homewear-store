@@ -15,7 +15,8 @@ match = re.search(r'<script type="module">(.*?)</script>', html, re.S)
 assert match, "Admin module missing"
 subprocess.run(["node", "--input-type=module", "--check"], input=match.group(1), text=True, check=True)
 assert "a.data().role!=='admin'" in html, "Firebase admin role check missing"
-assert "const ENABLE_LIVE_DELIVERY=false;" in html, "Delivery gate changed"
+assert "data-fulfillment" in html and "deliver: {status:'delivered'" in html, "Delivery button missing"
+assert "runTransaction" not in html, "Fulfillment should use the authenticated order service"
 (output / "index.html").write_text(html, encoding="utf-8")
 
 manifest = json.loads(Path("orka-orders.webmanifest").read_text(encoding="utf-8"))

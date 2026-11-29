@@ -42,7 +42,7 @@ trap rollback EXIT
 browser_check=production
 if [ "${1:-}" = --pages-only ]; then
   test "$previous_live" = true
-  browser_check=cart
+  browser_check=official
 else
   worker_changed=true
   deploy_worker true

@@ -31,10 +31,12 @@ jobs:
           set -euo pipefail
           python3 scripts/build-orders-pages.py "$RUNNER_TEMP/orka-orders"
           node --check "$RUNNER_TEMP/orka-orders/orka-orders-sw.js"
-      - name: Verify the shipment endpoint before publishing the button
+      - name: Verify the fulfillment endpoints before publishing the buttons
         run: |
-          status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://orka-orders-admin.pages.dev' https://orka-checkout.ghalb-38.workers.dev/admin/orders/ship)
-          test "$status" = 401
+          for action in ship deliver; do
+            status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://orka-orders-admin.pages.dev' "https://orka-checkout.ghalb-38.workers.dev/admin/orders/$action")
+            test "$status" = 401 || exit 1
+          done
       - name: Deploy and verify the dedicated dashboard
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
@@ -63,7 +65,7 @@ jobs:
           response_headers="$RUNNER_TEMP/orka-orders-headers.txt"
           curl -fsS --retry 6 --retry-all-errors --max-time 15 -D "$response_headers" "$origin/" -o "$RUNNER_TEMP/orka-orders-index.html"
           grep -Fq '<title>ORKA Orders</title>' "$RUNNER_TEMP/orka-orders-index.html"
-          grep -Fq '/admin/orders/ship' "$RUNNER_TEMP/orka-orders-index.html"
+          grep -Fq "deliver: {status:'delivered'" "$RUNNER_TEMP/orka-orders-index.html"
           grep -iq '^x-robots-tag:.*noindex' "$response_headers"
           curl -fsS --max-time 15 "$origin/orka-orders.webmanifest" | jq -e '.start_url == "./" and .display == "standalone"'
           printf 'Separate dashboard: %s/\n' "$origin" | tee -a "$GITHUB_STEP_SUMMARY"

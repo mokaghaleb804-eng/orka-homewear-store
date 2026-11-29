@@ -8,6 +8,7 @@ const browser = await chromium.launch();
 const mode = process.argv[2];
 try {
   const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await page.addInitScript(() => localStorage.setItem('orka-language','ar'));
   if (mode === 'admin') {
     const response = await page.goto('https://orka-orders-admin.pages.dev/');
     assert.ok(response?.ok(), 'The independent admin dashboard is unavailable');
@@ -40,6 +41,7 @@ try {
     await page.locator('button[onclick="openCart()"]').first().click();
     const checkout=page.getByRole('button',{name:'إتمام الطلب من الموقع'});
     await checkout.waitFor({state:'visible'});
+    assert.equal(await page.locator('#checkoutArea a[href*="wa.me"]').count(),0);
     await checkout.click();
     await page.locator('.orka-native-checkout').waitFor({state:'visible'});
     if (mode === 'cart') {
@@ -59,6 +61,28 @@ try {
       assert.deepEqual([details.subtotalEGP,details.shippingEGP,details.totalEGP],[520,80,600]);
       await form.locator('[data-confirm]').waitFor({state:'visible'});
       console.log('Live checkout quote verified: items 520 EGP, shipping 80 EGP, total 600 EGP.');
+      if (mode === 'official') {
+        const sampleOrderId = 'ORKA-QA-SIMULATED';
+        const confirmation = page.waitForRequest(request =>
+          request.method() === 'POST' && new URL(request.url()).pathname === '/orders'
+        );
+        await page.route('**/orders', async route => {
+          if (route.request().method() !== 'POST') return route.continue();
+          await route.fulfill({
+            status: 201,
+            headers: {'Access-Control-Allow-Origin': origin},
+            json: {orderId: sampleOrderId, totalEGP: 600}
+          });
+        });
+        await form.locator('[data-confirm]').click();
+        const submitted = (await confirmation).postDataJSON();
+        assert.equal(submitted.quoteId, details.quoteId);
+        await page.getByText(new RegExp('تم تسجيل طلبك.*' + sampleOrderId)).waitFor();
+        assert.equal(await form.isVisible(),false);
+        assert.equal(await page.locator('#cartCount').innerText(),'0');
+        assert.equal(new URL(page.url()).origin,origin);
+        console.log('The checkout confirmation posts to the order service and displays the receipt on-site (simulated receipt, no production test order).');
+      }
     }
   } else {
     throw Error('Specify admin, staging, production, official, or cart.');

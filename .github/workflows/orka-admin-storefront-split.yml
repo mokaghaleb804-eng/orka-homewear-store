@@ -28,6 +28,7 @@ jobs:
           node --test tests/storefront-cleanup.test.cjs tests/launch-storefront-sizes.test.mjs
           python3 scripts/build-pages-release.py "$RUNNER_TEMP/orka-pages"
           grep -Fq "shipped:'تم الشحن'" "$RUNNER_TEMP/orka-pages/index.html"
+          grep -Fq "أكّد طلبك من الموقع" "$RUNNER_TEMP/orka-pages/shipping.html"
           npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
           "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
           node tests/checkout-qa/verify-pages-release.mjs admin
