@@ -75,12 +75,25 @@ jobs:
             printf '%s\n' "Pages preview requires the CLOUDFLARE_PAGES_API_TOKEN repository secret." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          CLOUD_FLARE_PAGES_BEARER=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')
+          if [ -z "$CLOUD_FLARE_PAGES_BEARER" ]; then
+            printf '%s\n' 'Pages credential is empty after trimming whitespace.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '::add-mask::%s\n' "$CLOUD_FLARE_PAGES_BEARER"
+          export CLOUDFLARE_API_TOKEN="$CLOUD_FLARE_PAGES_BEARER"
           project=orka-homewear-store
           preview_branch=checkout-qa
           project_url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$project"
           result="$RUNNER_TEMP/orka-pages-project.json"
           http_status=$(curl -sS -o "$result" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$project_url")
           if [ "$http_status" != 200 ]; then
+            printf 'Pages API error codes: %s\n' "$(jq -c '[.errors[]?.code]' "$result")"
+            for verify_path in user/tokens/verify "accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify"; do
+              verification="$RUNNER_TEMP/orka-token-verification.json"
+              verify_http=$(curl -sS -o "$verification" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$verify_path")
+              jq -c --arg http "$verify_http" '{http:$http, active:(.result.status=="active"), errors:[.errors[]?.code]}' "$verification"
+            done
             printf '%s\n' "::warning::The Cloudflare token could not inspect the Pages project (HTTP $http_status); the live store was not modified."
             printf '%s\n' "Pages preview was not deployed (Cloudflare HTTP $http_status)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
