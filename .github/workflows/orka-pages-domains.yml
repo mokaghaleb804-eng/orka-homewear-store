@@ -1,0 +1,45 @@
+name: Prepare ORKA's custom domain in Cloudflare Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [integration/orka-launch-current]
+    paths:
+      - '.github/workflows/orka-pages-domains.yml'
+permissions:
+  contents: read
+concurrency:
+  group: orka-pages-domains
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Add the www hostname and inspect domain validation
+        env:
+          ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          token=$(printf '%s' "${ORKA_PAGES_TOKEN:?Missing Cloudflare Pages authorization}" | tr -d '[:space:]')
+          printf '::add-mask::%s\n' "$token"
+          auth="Authorization: Bearer $token"
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}/pages/projects/orka-homewear-store"
+          www=www.orkahomewear.com
+          result="$RUNNER_TEMP/orka-pages-domains.json"
+          curl -fsS --max-time 25 -H "$auth" "$api/domains" -o "$result"
+          jq -e '.success and (.result|type=="array")' "$result" >/dev/null
+          if ! jq -e --arg name "$www" '.result | any(.name==$name)' "$result" >/dev/null; then
+            request=$(jq -nc --arg name "$www" '{name:$name}')
+            if ! curl --fail-with-body -sS --max-time 35 -H "$auth" -H 'Content-Type: application/json' \
+              -d "$request" "$api/domains" -o "$result"; then
+              jq -c '{errors:[.errors[]?|{code,message}]}' "$result"
+              exit 1
+            fi
+            jq -e '.success' "$result" >/dev/null
+          fi
+          curl -fsS --max-time 25 -H "$auth" "$api/domains" -o "$result"
+          jq -ce --arg name "$www" '.result[] | select(.name==$name) | {
+            name, status, dns: .verification_data.status, tls: .validation_data.status
+          }' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
