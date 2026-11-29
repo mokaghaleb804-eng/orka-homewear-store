@@ -32,7 +32,7 @@ jobs:
           npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
           "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
           node tests/checkout-qa/verify-pages-release.mjs admin
-      - name: Deploy storefront routing and verify the live cart
+      - name: Publish the storefront and verify checkout on the official domain
         env:
           ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
