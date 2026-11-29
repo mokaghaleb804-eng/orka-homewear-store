@@ -1,3 +1,4 @@
+import {persistStagingOrder} from "./order-storage.mjs";
 import {buildOrderDraft} from "./order-draft.mjs";
 import launch from "../config/catalog-launch-draft.json";
 import shipping from "../config/shipping-launch-draft.json";
@@ -81,9 +82,12 @@ export default {
       try {
         const body={requestId:"synthetic-test-0001",customer:"Test Customer",phone:"01000000000",address:"Synthetic address only",gov:"الجيزة",items:[{productId:"101",size:"6",qty:1}]};
         const order=await buildOrderDraft(body,"synthetic-test",previewQuote);
-        await saveSyntheticOrder(env,order);
-        const repeat=await saveSyntheticOrder(env,order);
-        return Response.json({storageVerified:true,duplicatePrevented:repeat==="existing",checkoutEnabled:false},{headers});
+        const token=await getAccessToken(env);
+        const root="https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents";
+        const args={root,token,order};
+        await persistStagingOrder(args);
+        const repeat=await persistStagingOrder(args);
+        return Response.json({storageVerified:true,fullOrderStored:true,duplicatePrevented:repeat.created===false,checkoutEnabled:false},{headers});
       } catch {return Response.json({storageVerified:false,checkoutEnabled:false},{status:503,headers});}
     }
     if(request.method==="GET" && url.pathname==="/health/order-validation") {
