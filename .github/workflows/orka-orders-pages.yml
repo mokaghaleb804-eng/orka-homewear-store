@@ -63,10 +63,18 @@ jobs:
 
           origin="https://$subdomain"
           response_headers="$RUNNER_TEMP/orka-orders-headers.txt"
-          curl -fsS --retry 6 --retry-all-errors --max-time 15 -D "$response_headers" "$origin/" -o "$RUNNER_TEMP/orka-orders-index.html"
-          grep -Fq '<title>ORKA Orders</title>' "$RUNNER_TEMP/orka-orders-index.html"
-          grep -Fq "deliver: {status:'delivered'" "$RUNNER_TEMP/orka-orders-index.html"
-          grep -iq '^x-robots-tag:.*noindex' "$response_headers"
+          verified=false
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 15 -D "$response_headers" "$origin/?release=${GITHUB_SHA}&attempt=$attempt" -o "$RUNNER_TEMP/orka-orders-index.html" &&
+              grep -Fq '<title>ORKA Orders</title>' "$RUNNER_TEMP/orka-orders-index.html" &&
+              grep -Fq "deliver: {status:'delivered'" "$RUNNER_TEMP/orka-orders-index.html" &&
+              grep -iq '^x-robots-tag:.*noindex' "$response_headers"; then
+              verified=true
+              break
+            fi
+            if [ "$attempt" -lt 6 ]; then sleep 5; fi
+          done
+          test "$verified" = true
           curl -fsS --max-time 15 "$origin/orka-orders.webmanifest" | jq -e '.start_url == "./" and .display == "standalone"'
           printf 'Separate dashboard: %s/\n' "$origin" | tee -a "$GITHUB_STEP_SUMMARY"
 
