@@ -1,6 +1,13 @@
 name: ORKA Worker staging
 on:
   workflow_dispatch:
+  push:
+    branches: [integration/orka-launch-current]
+    paths:
+      - 'cloudflare/**'
+      - 'config/catalog-launch-draft.json'
+      - 'config/shipping-launch-draft.json'
+      - '.github/workflows/orka-worker-staging.yml'
 permissions:
   contents: read
 jobs:
@@ -29,6 +36,8 @@ jobs:
           set -euo pipefail
           base=https://orka-checkout.ghalb-38.workers.dev
           curl --fail --retry 5 --retry-all-errors "$base/health/firebase" | jq -e '.firebaseConnected == true and .checkoutEnabled == false'
+          origin=https://orka-homewear-store-47h.pages.dev
+          curl --fail --silent --show-error --dump-header - --output /dev/null -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$base/preview/quote" | tr -d '\r' | grep -ix "access-control-allow-origin: $origin"
           curl --fail -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"101","size":"6","qty":1,"price":1},{"productId":"108","size":"8","qty":1}]}' "$base/preview/quote" | jq -e '.subtotalEGP == 1155 and .shippingEGP == 80 and .totalEGP == 1235 and .checkoutEnabled == false'
           status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"111","size":"2","qty":1}]}' "$base/preview/quote")
           test "$status" = 400
