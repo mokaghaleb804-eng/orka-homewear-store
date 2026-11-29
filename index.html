@@ -1739,7 +1739,8 @@ window.loadOrkaCustomerOrders = async(uid) => {
   if(snap.empty){host.innerHTML='<div class="empty" style="padding:18px 0">لسه مفيش طلبات مرتبطة بحسابك. طلباتك المرتبطة بحسابك هتظهر هنا بعد إتاحتها.</div>';return;}
   const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
   host.innerHTML=rows.map(o=>{
-   const status=o.status==='delivered'?'تم الاستلام':o.status==='cancelled'?'ملغي':'قيد التأكيد';
+   const labels={shipped:'تم الشحن',delivered:'تم الاستلام',cancelled:'ملغي'};
+   const status=Object.hasOwn(labels,o.status)?labels[o.status]:'قيد التأكيد';
    const items=Array.isArray(o.items)?o.items.map(i=>escapeOrderText(i.name||'منتج')+' × '+Number(i.qty||1)+(i.color?' — '+escapeOrderText(i.color):'')+(i.size?' — '+escapeOrderText(i.size):'')).join('<br>'):'';
    return '<article style="border:1px solid #e8e4dc;border-radius:9px;padding:13px;margin:10px 0">'+
     '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="color:var(--navy)">طلب #'+escapeOrderText(o.id.slice(0,8))+'</strong><strong>'+status+'</strong></div>'+
