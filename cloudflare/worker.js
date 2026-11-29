@@ -1,3 +1,24 @@
+import launch from "../config/catalog-launch-draft.json";
+import shipping from "../config/shipping-launch-draft.json";
+function previewQuote(body) {
+  if (!body || !Array.isArray(body.items) || body.items.length<1 || body.items.length>20 || typeof body.gov!=="string" || !Object.hasOwn(shipping.carrierEGPByGovernorate,body.gov)) throw Error("INVALID_CART");
+  let subtotal=0,totalQty=0;
+  const seen=new Set();
+  const items=body.items.map(item=>{
+    if(!item || typeof item.productId!=="string" || typeof item.size!=="string" || !Number.isSafeInteger(item.qty) || item.qty<1 || item.qty>10) throw Error("INVALID_ITEM");
+    if(!Object.hasOwn(launch.catalog,item.productId)) throw Error("INVALID_PRODUCT");
+    const p=launch.catalog[item.productId], k=item.productId+":"+item.size;
+    if(seen.has(k)||!p.sizes.includes(item.size)) throw Error("INVALID_VARIANT");
+    seen.add(k);
+    const unitPriceEGP=p.priceEGPBySize[item.size];
+    if(!Number.isSafeInteger(unitPriceEGP)||unitPriceEGP<=0) throw Error("INVALID_PRICE");
+    totalQty+=item.qty; subtotal+=unitPriceEGP*item.qty;
+    return {productId:item.productId,size:item.size,qty:item.qty,unitPriceEGP};
+  });
+  if(totalQty>30) throw Error("INVALID_QUANTITY");
+  const shippingEGP=shipping.carrierEGPByGovernorate[body.gov];
+  return {preview:true,checkoutEnabled:false,items,subtotalEGP:subtotal,shippingEGP,totalEGP:subtotal+shippingEGP,paymentMethod:"COD"};
+}
 const project = "orka-homewear-e63db";
 const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 const enc = value => b64(new TextEncoder().encode(JSON.stringify(value)));
@@ -31,6 +52,17 @@ export default {
         await pending;
       }
       return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:false},{status:cached.ok?200:503,headers});
+    }
+    if(request.method==="POST" && url.pathname==="/preview/quote") {
+      try {
+        if(!request.headers.get("content-type")?.startsWith("application/json")) throw Error("INVALID_CONTENT_TYPE");
+        const reader=request.body?.getReader();
+        if(!reader) throw Error("INVALID_BODY");
+        let bytes=0; const decoder=new TextDecoder(); let raw="";
+        while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>8192){await reader.cancel();throw Error("BODY_TOO_LARGE");}raw+=decoder.decode(value,{stream:true});}
+        raw+=decoder.decode();
+        return Response.json(previewQuote(JSON.parse(raw)),{headers});
+      } catch {return Response.json({error:"INVALID_PREVIEW_CART"},{status:400,headers});}
     }
     return Response.json({error:"CHECKOUT_DISABLED"},{status:503,headers});
   }
