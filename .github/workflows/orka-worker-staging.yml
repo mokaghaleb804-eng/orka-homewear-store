@@ -26,7 +26,15 @@ jobs:
         run: npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
       - name: Test Worker checkout and duplicate prevention
         run: node --test cloudflare/*.test.mjs
+      - name: Check whether the production Worker is active
+        id: checkout-status
+        run: |
+          set -euo pipefail
+          status=$(curl --fail --retry 3 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -r '.checkoutEnabled | select(type=="boolean")')
+          test "$status" = true || test "$status" = false
+          printf 'live=%s\n' "$status" >> "$GITHUB_OUTPUT"
       - name: Deploy disabled checkout Worker
+        if: steps.checkout-status.outputs.live == 'false'
         working-directory: cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -36,6 +44,7 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           npx --yes wrangler@4 deploy --config wrangler.toml
       - name: Provision checkout quote signing key when absent
+        if: steps.checkout-status.outputs.live == 'false'
         working-directory: cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -48,9 +57,11 @@ jobs:
             openssl rand -hex 32 | npx --yes wrangler@4 secret put CHECKOUT_QUOTE_SECRET --config wrangler.toml
           fi
       - name: Verify checkout stays disabled
+        if: steps.checkout-status.outputs.live == 'false'
         run: |
           curl --fail --retry 5 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -e '.checkoutEnabled == false'
       - name: Verify Firebase connectivity and quote preview
+        if: steps.checkout-status.outputs.live == 'false'
         run: |
           set -euo pipefail
           base=https://orka-checkout.ghalb-38.workers.dev
@@ -65,6 +76,7 @@ jobs:
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$base/checkout/quote")
           test "$status" = 503
       - name: Stage the browser checkout diagnostic
+        if: steps.checkout-status.outputs.live == 'false'
         id: pages-preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}

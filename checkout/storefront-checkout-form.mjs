@@ -33,8 +33,8 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
       <label>الاسم<input name="customer" autocomplete="name" required minlength="2" maxlength="80"></label>
       <label>رقم الموبايل<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required maxlength="24"></label>
       <label>المحافظة<select name="gov" autocomplete="address-level1" required><option value="">اختار المحافظة</option></select></label>
-      <label>العنوان بالتفصيل<textarea name="address" autocomplete="street-address" required minlength="5" maxlength="500"></textarea></label>
-      <label>ملاحظات للتوصيل <small>(اختياري)</small><textarea name="notes" maxlength="500"></textarea></label>
+      <label>العنوان بالتفصيل<textarea name="address" autocomplete="street-address" required minlength="10" maxlength="300"></textarea></label>
+      <label>ملاحظات للتوصيل <small>(اختياري)</small><textarea name="notes" maxlength="300"></textarea></label>
       <p>الدفع عند الاستلام. تجهيز الطلب خلال ٣–٥ أيام قبل الشحن.</p>
       <button class="btn" type="submit">راجع إجمالي الطلب</button>
       <section data-quote hidden>

@@ -1,0 +1,44 @@
+name: Publish ORKA checkout to Cloudflare Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [integration/orka-launch-current]
+    paths:
+      - '.github/workflows/orka-pages-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: orka-worker-staging
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify the storefront
+        run: |
+          set -euo pipefail
+          python3 scripts/build-pages-release.py "$RUNNER_TEMP/orka-pages"
+          npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+          node --test cloudflare/*.test.mjs
+          node scripts/checkout-security-static.cjs
+          node --test tests/storefront-cleanup.test.cjs
+      - name: Verify synthetic order before changing production
+        run: |
+          set -euo pipefail
+          export ORKA_BROWSER_TOOLS="$RUNNER_TEMP/orka-browser-test"
+          npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
+          "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
+          node tests/checkout-qa/verify-pages-release.mjs staging
+      - name: Enable checkout, deploy Pages, and verify a production quote
+        env:
+          ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          ORKA_WORKER_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          ORKA_BROWSER_TOOLS: ${{ runner.temp }}/orka-browser-test
+        run: bash scripts/publish-pages-release.sh
