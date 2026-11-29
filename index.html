@@ -1594,7 +1594,7 @@ window.addEventListener('load',function(){try{if(typeof renderProducts==='functi
 </script>
 
 <script type="module">
-import {checkoutAppCheckSiteKey,checkoutLiveOrigin} from "./checkout/release-config.mjs";
+import {checkoutAppCheckSiteKey,checkoutLiveOrigins} from "./checkout/release-config.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, FacebookAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, EmailAuthProvider, signInWithEmailAndPassword, linkWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where, limit, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
@@ -1608,7 +1608,7 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-if(checkoutAppCheckSiteKey&&location.origin===checkoutLiveOrigin){
+if(checkoutAppCheckSiteKey&&checkoutLiveOrigins.includes(location.origin)){
  let dialogPromise;
  const readCart=()=>cart.map(({id,size,qty})=>({id,size,qty}));
  window.openOrkaNativeCheckout=async()=>{
