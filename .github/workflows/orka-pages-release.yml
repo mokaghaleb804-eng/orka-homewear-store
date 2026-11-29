@@ -41,6 +41,7 @@ jobs:
           export ORKA_BROWSER_TOOLS="$RUNNER_TEMP/orka-browser-test"
           npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
           "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
+          node tests/checkout-qa/verify-pages-release.mjs admin
           node tests/checkout-qa/verify-pages-release.mjs staging
       - name: Enable checkout, deploy Pages, and verify a production quote
         env:

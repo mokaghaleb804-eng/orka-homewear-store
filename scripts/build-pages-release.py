@@ -8,7 +8,7 @@ import sys
 destination = Path(sys.argv[1])
 documents = {
     "index.html", "privacy.html", "shipping.html", "returns.html",
-    "orka-orders.html", "orka-orders-sw.js", "orka-orders.webmanifest",
+    "_redirects", "orka-orders-sw.js", "orka-orders.webmanifest",
     "site.webmanifest", "robots.txt", "sitemap.xml",
 }
 checkout_modules = {
@@ -30,5 +30,6 @@ for entry in check_output(["git", "ls-files", "-z"]).decode().split("\0"):
         copy2(source, target)
 
 assert (destination / "index.html").is_file()
+assert not (destination / "orka-orders.html").exists(), "The legacy dashboard must redirect"
 for module in checkout_modules:
     assert (destination / "checkout" / module).is_file(), module

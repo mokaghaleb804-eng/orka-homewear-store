@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {readFileSync} from 'node:fs';
 
 const moduleUrl = pathToFileURL(process.env.ORKA_BROWSER_TOOLS+'/node_modules/playwright/index.mjs');
 const {chromium} = await import(moduleUrl.href);
@@ -7,7 +8,19 @@ const browser = await chromium.launch();
 const mode = process.argv[2];
 try {
   const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-  if (mode === 'staging') {
+  if (mode === 'admin') {
+    const response = await page.goto('https://orka-orders-admin.pages.dev/');
+    assert.ok(response?.ok(), 'The independent admin dashboard is unavailable');
+    assert.equal(await page.locator('#app').isVisible(),false,'Orders are visible before authentication');
+    const apiKey=readFileSync('orka-orders.html','utf8').match(/apiKey:"([^"]+)"/)[1];
+    const config=await fetch('https://identitytoolkit.googleapis.com/v1/projects?key='+apiKey,{signal:AbortSignal.timeout(10000)});
+    const authConfig=await config.json();
+    assert.ok(config.ok && authConfig.authorizedDomains?.includes('orka-orders-admin.pages.dev'));
+    const login = page.locator('#login');
+    const [popup] = await Promise.all([page.waitForEvent('popup'),login.click()]);
+    await popup.close();
+    console.log('Separate dashboard opened the Google sign-in popup and Firebase allows the hostname.');
+  } else if (mode === 'staging') {
     const response = await page.goto('https://checkout-qa.orka-homewear-store-47h.pages.dev/');
     assert.ok(response?.ok(), 'The checkout diagnostic is unavailable');
     await page.getByRole('button',{name:'تشغيل الاختبار'}).click();
@@ -41,7 +54,7 @@ try {
     await form.locator('[data-confirm]').waitFor({state:'visible'});
     console.log('Live checkout quote verified: items 520 EGP, shipping 80 EGP, total 600 EGP.');
   } else {
-    throw Error('Specify staging, production, or official.');
+    throw Error('Specify admin, staging, production, or official.');
   }
 } finally {
   await browser.close();

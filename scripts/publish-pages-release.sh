@@ -51,7 +51,9 @@ pages_attempted=true
 CLOUDFLARE_API_TOKEN="$pages_token" npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/orka-pages" \
   --project-name "$project" --branch "$production_branch"
 for attempt in 1 2 3; do
-  if node tests/checkout-qa/verify-pages-release.mjs production; then
+  if curl -fsS --max-time 10 -D - -o /dev/null "$buyer_origin/orka-orders.html" |
+      tr -d '\r' | grep -iFx 'location: https://orka-orders-admin.pages.dev/' &&
+     node tests/checkout-qa/verify-pages-release.mjs production; then
     printf '%s\n' "Live storefront: $buyer_origin" >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
