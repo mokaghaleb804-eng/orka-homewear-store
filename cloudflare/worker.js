@@ -1,3 +1,4 @@
+import {buildOrderDraft} from "./order-draft.mjs";
 import launch from "../config/catalog-launch-draft.json";
 import shipping from "../config/shipping-launch-draft.json";
 function previewQuote(body) {
@@ -23,19 +24,23 @@ const project = "orka-homewear-e63db";
 const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 const enc = value => b64(new TextEncoder().encode(JSON.stringify(value)));
 let cached = null, pending = null;
-async function probe(env) {
-  try {
+async function getAccessToken(env) {
     const a = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
-    if(a.project_id !== project || a.client_email !== "orka-checkout@orka-homewear-e63db.iam.gserviceaccount.com") return false;
+    if(a.project_id !== project || a.client_email !== "orka-checkout@orka-homewear-e63db.iam.gserviceaccount.com") throw Error("INVALID_ACCOUNT");
     const pem = a.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
     const key = await crypto.subtle.importKey("pkcs8",Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
     const now = Math.floor(Date.now()/1000);
     const assertion = enc({alg:"RS256",typ:"JWT"})+"."+enc({iss:a.client_email,scope:"https://www.googleapis.com/auth/datastore",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+300});
     const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(assertion));
     const token = await fetch("https://oauth2.googleapis.com/token",{method:"POST",body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:assertion+"."+b64(new Uint8Array(signature))}),signal:AbortSignal.timeout(8000)});
-    if(!token.ok) return false;
+    if(!token.ok) throw Error("TOKEN_FAILED");
     const {access_token} = await token.json();
-    if(!access_token) return false;
+    if(!access_token) throw Error("TOKEN_MISSING");
+    return access_token;
+}
+async function probe(env) {
+  try {
+    const access_token=await getAccessToken(env);
     const response = await fetch("https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents:batchGet",{method:"POST",headers:{Authorization:"Bearer "+access_token,"Content-Type":"application/json"},body:JSON.stringify({documents:["projects/"+project+"/databases/(default)/documents/_health/orka-checkout-probe"],mask:{fieldPaths:["probe"]}}),signal:AbortSignal.timeout(8000)});
     if(response.body) await response.body.cancel();
     return response.ok;
@@ -52,6 +57,14 @@ export default {
         await pending;
       }
       return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:false},{status:cached.ok?200:503,headers});
+    }
+    if(request.method==="GET" && url.pathname==="/health/order-validation") {
+      try {
+        const body={requestId:"synthetic-test-0001",customer:"Test Customer",phone:"01000000000",address:"Synthetic address only",gov:"الجيزة",items:[{productId:"101",size:"6",qty:1}]};
+        const a=await buildOrderDraft(body,"synthetic-test",previewQuote);
+        const b=await buildOrderDraft(body,"synthetic-test",previewQuote);
+        return Response.json({validated:a.totalEGP===600,idempotencyKeyStable:a.orderId===b.orderId,checkoutEnabled:false},{headers});
+      } catch {return Response.json({validated:false,checkoutEnabled:false},{status:503,headers});}
     }
     if(request.method==="POST" && url.pathname==="/preview/quote") {
       try {
