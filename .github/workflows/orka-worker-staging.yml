@@ -24,3 +24,13 @@ jobs:
       - name: Verify checkout stays disabled
         run: |
           curl --fail --retry 5 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -e '.checkoutEnabled == false'
+      - name: Verify Firebase connectivity and quote preview
+        run: |
+          set -euo pipefail
+          base=https://orka-checkout.ghalb-38.workers.dev
+          curl --fail --retry 5 --retry-all-errors "$base/health/firebase" | jq -e '.firebaseConnected == true and .checkoutEnabled == false'
+          curl --fail -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"101","size":"6","qty":1,"price":1},{"productId":"108","size":"8","qty":1}]}' "$base/preview/quote" | jq -e '.subtotalEGP == 1155 and .shippingEGP == 80 and .totalEGP == 1235 and .checkoutEnabled == false'
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"111","size":"2","qty":1}]}' "$base/preview/quote")
+          test "$status" = 400
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/orders")
+          test "$status" = 503
