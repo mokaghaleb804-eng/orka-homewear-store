@@ -1,4 +1,4 @@
-import {handleOrderShipment} from './order-shipment.mjs';
+import {handleOrderFulfillment} from './order-shipment.mjs';
 import {verifyAdminIdentity, verifyCheckoutIdentity} from './checkout-auth.mjs';
 import {checkoutIsEnabled, handleCustomerCheckout, readCheckoutBody} from './customer-checkout.mjs';
 import {persistStagingOrder} from "./order-storage.mjs";
@@ -24,6 +24,10 @@ function previewQuote(body) {
   const shippingEGP=shipping.carrierEGPByGovernorate[body.gov];
   return {preview:true,checkoutEnabled:false,items,subtotalEGP:subtotal,shippingEGP,totalEGP:subtotal+shippingEGP,paymentMethod:"COD"};
 }
+const fulfillmentRoutes = new Map([
+  ['/admin/orders/ship', 'shipped'],
+  ['/admin/orders/deliver', 'delivered']
+]);
 const project = "orka-homewear-e63db";
 const firestoreRoot = "https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents";
 const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
@@ -70,8 +74,9 @@ export default {
   async fetch(request,env) {
     const url = new URL(request.url);
     const headers = {"Cache-Control":"no-store"};
-    if (url.pathname === '/admin/orders/ship') {
-      return handleOrderShipment(request, env.CHECKOUT_RATE_LIMIT, {
+    const nextStatus = fulfillmentRoutes.get(url.pathname);
+    if (nextStatus) {
+      return handleOrderFulfillment(request, env.CHECKOUT_RATE_LIMIT, nextStatus, {
         authenticate: verifyAdminIdentity,
         root: firestoreRoot,
         getToken: () => getAccessToken(env)

@@ -1,4 +1,4 @@
-name: Deploy ORKA shipment updates
+name: Deploy ORKA order fulfillment updates
 on:
   workflow_dispatch:
   push:
@@ -36,7 +36,10 @@ jobs:
           test "$live" = true || test "$live" = false
           npx --yes wrangler@4 deploy --config wrangler.toml --keep-vars --var "CHECKOUT_LIVE_ENABLED:$live"
           curl -fsS --retry 5 --retry-all-errors --max-time 15 "$base/health/firebase" | jq -e --arg live "$live" '.firebaseConnected == true and (.checkoutEnabled | tostring) == $live'
-          status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://orka-orders-admin.pages.dev' "$base/admin/orders/ship")
-          test "$status" = 401
-          status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://www.orkahomewear.com' "$base/admin/orders/ship")
-          test "$status" = 403
+          for action in ship deliver; do
+            endpoint="$base/admin/orders/$action"
+            status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://orka-orders-admin.pages.dev' "$endpoint")
+            test "$status" = 401
+            status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://www.orkahomewear.com' "$endpoint")
+            test "$status" = 403
+          done

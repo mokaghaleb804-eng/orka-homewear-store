@@ -1,8 +1,9 @@
 import {readCheckoutBody} from './customer-checkout.mjs';
 
+const previousStatus = {shipped: ['pending', 'preparing'], delivered: ['shipped']};
 const adminOrigin = 'https://orka-orders-admin.pages.dev';
 
-export async function handleOrderShipment(request, rateLimit, {
+export async function handleOrderFulfillment(request, rateLimit, nextStatus, {
   authenticate, root, getToken, fetcher = fetch
 }) {
   const headers = {'Cache-Control': 'no-store', Vary: 'Origin'};
@@ -72,10 +73,10 @@ export async function handleOrderShipment(request, rateLimit, {
     const isTest = ['isTest', 'test', 'localOnly', 'preview', 'synthetic']
       .some(field => fields[field]?.booleanValue === true) ||
       fields.orderType?.stringValue === 'test' || fields.environment?.stringValue === 'test';
-    if (isTest || !['pending', 'preparing', 'shipped'].includes(status)) {
+    if (isTest || (status !== nextStatus && !previousStatus[nextStatus].includes(status))) {
       return json({error: 'INVALID_TRANSITION'}, 409);
     }
-    if (status === 'shipped') return json({status: 'shipped'});
+    if (status === nextStatus) return json({status});
     if (!updateTime) throw Error();
 
     const params = new URLSearchParams({
@@ -86,7 +87,7 @@ export async function handleOrderShipment(request, rateLimit, {
     const updated = await fetcher(orderUrl + '?' + params, {
       method: 'PATCH',
       headers: {...auth, 'Content-Type': 'application/json'},
-      body: JSON.stringify({fields: {status: {stringValue: 'shipped'}}}),
+      body: JSON.stringify({fields: {status: {stringValue: nextStatus}}}),
       signal: AbortSignal.timeout(8000)
     });
     if (!updated.ok) {
@@ -97,9 +98,9 @@ export async function handleOrderShipment(request, rateLimit, {
       throw Error();
     }
     const saved = await updated.json();
-    if (saved.fields?.status?.stringValue !== 'shipped') throw Error();
-    return json({status: 'shipped'});
+    if (saved.fields?.status?.stringValue !== nextStatus) throw Error();
+    return json({status: nextStatus});
   } catch {
-    return json({error: 'SHIPMENT_UPDATE_FAILED'}, 503);
+    return json({error: 'FULFILLMENT_UPDATE_FAILED'}, 503);
   }
 }

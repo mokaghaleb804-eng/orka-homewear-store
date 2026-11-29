@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {handleOrderShipment} from './order-shipment.mjs';
+import {handleOrderFulfillment} from './order-shipment.mjs';
 
 const origin = 'https://orka-orders-admin.pages.dev';
 const orderId = 'abc123';
 
 async function attempt({
   orderStatus = 'pending', isTest = false, authenticated = true, role = 'admin',
-  authorization = 'Bearer verified-user', requestOrigin = origin, writeConflict = false
+  authorization = 'Bearer verified-user', requestOrigin = origin, writeConflict = false,
+  nextStatus = 'shipped'
 } = {}) {
   const requests = [];
   const root = 'https://firestore.example/documents';
@@ -17,7 +18,7 @@ async function attempt({
       'CF-Connecting-IP': '192.0.2.1', ...(authorization && {Authorization: authorization})},
     body: JSON.stringify({orderId})
   });
-  const result = await handleOrderShipment(request, {limit: async () => ({success: true})}, {
+  const result = await handleOrderFulfillment(request, {limit: async () => ({success: true})}, nextStatus, {
     root,
     authenticate: async () => {
       if (!authenticated) throw Error('Invalid token');
@@ -33,7 +34,7 @@ async function attempt({
       assert.equal(options.headers.Authorization, 'Bearer service-token');
       if (options.method === 'PATCH') {
         if (writeConflict) return Response.json({error: {status: 'FAILED_PRECONDITION'}}, {status: 400});
-        return Response.json({fields: {status: {stringValue: 'shipped'}}});
+        return Response.json({fields: {status: {stringValue: nextStatus}}});
       }
       return Response.json({updateTime: '2026-11-29T18:00:00Z', fields: {
         status: {stringValue: orderStatus}, isTest: {booleanValue: isTest}
@@ -78,5 +79,24 @@ test('non-admin, invalid identities, test orders and terminal statuses cannot wr
     assert.equal(result.status, status);
     assert.equal(result.requests.length, requests);
     assert.ok(!result.requests.some(request => request.method === 'PATCH'));
+  }
+});
+
+test('delivery requires a shipped order, changes only status, and is safe to retry', async () => {
+  const delivered = await attempt({orderStatus: 'shipped', nextStatus: 'delivered'});
+  assert.equal(delivered.status, 200);
+  assert.deepEqual(delivered.body, {status: 'delivered'});
+  const write = delivered.requests.find(request => request.method === 'PATCH');
+  assert.deepEqual(JSON.parse(write.body), {fields: {status: {stringValue: 'delivered'}}});
+  assert.deepEqual(new URL(write.url).searchParams.getAll('updateMask.fieldPaths'), ['status']);
+
+  const repeated = await attempt({orderStatus: 'delivered', nextStatus: 'delivered'});
+  assert.equal(repeated.status, 200);
+  assert.equal(repeated.requests.length, 2);
+
+  for (const options of [{orderStatus: 'pending'}, {orderStatus: 'cancelled'}, {orderStatus: 'shipped', isTest: true}]) {
+    const blocked = await attempt({...options, nextStatus: 'delivered'});
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.requests.length, 2);
   }
 });
