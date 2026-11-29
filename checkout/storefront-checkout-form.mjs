@@ -4,6 +4,7 @@ import {getAuth} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.j
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app-check.js';
 import {quoteOrkaCheckoutOrder, createOrkaCheckoutOrder} from './secure-checkout-client.js';
 import {createStorefrontCheckout} from './storefront-checkout.mjs';
+import {formatOrderReference} from './order-reference.mjs';
 
 export function createCheckoutDialog({app, siteKey, governorates, readCart, onOrder}) {
   const attestationAppName = 'orkaCheckoutAppCheck';
@@ -76,7 +77,10 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     form.reset();
     form.hidden = true;
     invalidate();
-    status.textContent = 'تم تسجيل طلبك. رقم الطلب: ' + order.orderId + ' · الإجمالي ' + money(order.totalEGP);
+    const reference = document.createElement('bdi');
+    reference.dir = 'ltr';
+    reference.textContent = formatOrderReference(order.orderId);
+    status.replaceChildren('تم تسجيل طلبك. رقم الطلب: ', reference, ' · الإجمالي ' + money(order.totalEGP));
     onOrder(cart);
   }
 

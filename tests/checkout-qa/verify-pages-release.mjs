@@ -50,6 +50,9 @@ try {
     await page.locator('.orka-native-checkout').waitFor({state:'visible'});
     if (mode === 'cart') {
       assert.equal(await page.locator('#orkaAdminModal').count(),0);
+      const referenceModule = await page.request.get(origin+'/checkout/order-reference.mjs');
+      assert.ok(referenceModule.ok(), 'The shared order reference module was not published');
+      assert.match(await referenceModule.text(), /export function formatOrderReference/);
       console.log('Storefront cart opens direct checkout and the admin board is separate.');
     } else {
       const form=page.locator('.orka-native-checkout form');
@@ -74,7 +77,8 @@ try {
       await form.locator('[data-confirm]').waitFor({state:'visible'});
       console.log('Live checkout quote verified: items 520 EGP, shipping 80 EGP, total 600 EGP.');
       if (mode === 'official') {
-        const sampleOrderId = 'ORKA-QA-SIMULATED';
+        const sampleOrderId = '123456abcdef' + '0'.repeat(52);
+        const expectedReference = 'ORKA-123456-ABCDEF';
         const confirmation = page.waitForRequest(request =>
           request.method() === 'POST' && new URL(request.url()).pathname === '/orders'
         );
@@ -89,7 +93,7 @@ try {
         await form.locator('[data-confirm]').click();
         const submitted = (await confirmation).postDataJSON();
         assert.equal(submitted.quoteId, details.quoteId);
-        await page.getByText(new RegExp('تم تسجيل طلبك.*' + sampleOrderId)).waitFor();
+        await page.getByText(new RegExp('تم تسجيل طلبك.*' + expectedReference)).waitFor();
         assert.equal(await form.isVisible(),false);
         assert.equal(await page.locator('#cartCount').innerText(),'0');
         assert.equal(new URL(page.url()).origin,origin);

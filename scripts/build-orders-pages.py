@@ -31,3 +31,7 @@ worker = source.replace(fragment, "const isAppFile = url.pathname === new URL(se
 for name in ("orka-orders-icon.svg", "orders/_headers", "orders/_redirects"):
     source = Path(name)
     copy2(source, output / source.name)
+
+reference = Path("checkout/order-reference.mjs")
+(output / reference.parent).mkdir(parents=True, exist_ok=True)
+copy2(reference, output / reference)

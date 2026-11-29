@@ -1593,6 +1593,7 @@ window.addEventListener('load',function(){try{if(typeof renderProducts==='functi
 import {checkoutAppCheckSiteKey,checkoutLiveOrigins} from "./checkout/release-config.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, FacebookAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, EmailAuthProvider, signInWithEmailAndPassword, linkWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js";
+import {formatOrderReference} from './checkout/order-reference.mjs';
 import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 const firebaseConfig = {
   apiKey: "AIzaSyB3O_4JMgRni_EUWCaQzQ9dVuK4dRjJwtQ",
@@ -1737,13 +1738,13 @@ window.loadOrkaCustomerOrders = async(uid) => {
   const ownOrders=query(collection(db,'orders'),where('uid','==',uid),limit(30));
   const snap=await getDocs(ownOrders);
   if(snap.empty){host.innerHTML='<div class="empty" style="padding:18px 0">لسه مفيش طلبات مرتبطة بحسابك. طلباتك المرتبطة بحسابك هتظهر هنا بعد إتاحتها.</div>';return;}
-  const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+  const rows=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
   host.innerHTML=rows.map(o=>{
    const labels={shipped:'تم الشحن',delivered:'تم الاستلام',cancelled:'ملغي'};
    const status=Object.hasOwn(labels,o.status)?labels[o.status]:'قيد التأكيد';
    const items=Array.isArray(o.items)?o.items.map(i=>escapeOrderText(i.name||'منتج')+' × '+Number(i.qty||1)+(i.color?' — '+escapeOrderText(i.color):'')+(i.size?' — '+escapeOrderText(i.size):'')).join('<br>'):'';
    return '<article style="border:1px solid #e8e4dc;border-radius:9px;padding:13px;margin:10px 0">'+
-    '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="color:var(--navy)">طلب #'+escapeOrderText(o.id.slice(0,8))+'</strong><strong>'+status+'</strong></div>'+
+    '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="color:var(--navy)">طلب <bdi dir="ltr">'+escapeOrderText(formatOrderReference(o.id))+'</bdi></strong><strong>'+status+'</strong></div>'+
     '<p style="margin:8px 0;font-size:11px;color:var(--muted)">المحافظة: '+escapeOrderText(o.gov||'')+'<br>'+items+'</p>'+
     '<div style="font-weight:900;color:var(--navy)">'+Number(o.totalEGP??o.payableTotal??o.total??0).toLocaleString('ar-EG')+' جنيه'+(Number.isSafeInteger(o.shippingEGP)?' شامل الشحن':' بعد الخصم')+'</div>'+(Number(o.discount||0)>0?'<small style="display:block;color:var(--muted)">إجمالي الخصومات: '+Number(o.discount).toLocaleString('ar-EG')+' جنيه</small>':'')+
     (o.pointsAwarded===true?'<p hidden data-orka-club-promo style="color:#16845b;font-size:11px;margin-bottom:0">تم تحديث مكافآت ORKA CLUB بعد الاستلام.</p>':'<p hidden data-orka-club-promo style="font-size:11px;color:var(--muted);margin-bottom:0">تُضاف مكافآت ORKA CLUB بعد تأكيد الاستلام.</p>')+

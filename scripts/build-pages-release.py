@@ -14,7 +14,7 @@ documents = {
 checkout_modules = {
     "release-config.mjs", "storefront-checkout-form.mjs", "storefront-checkout.mjs",
     "secure-checkout-client.js", "worker-quote-client.mjs", "catalog-cart-adapter.mjs",
-    "attempt-store.mjs",
+    "attempt-store.mjs", "order-reference.mjs",
 }
 media_types = {".jpg", ".jpeg", ".png", ".webp", ".svg", ".gif", ".mp4"}
 
