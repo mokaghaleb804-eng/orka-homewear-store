@@ -1,7 +1,7 @@
 import {persistStagingOrder} from "./order-storage.mjs";
 import {buildOrderDraft} from "./order-draft.mjs";
-import launch from "../config/catalog-launch-draft.json";
-import shipping from "../config/shipping-launch-draft.json";
+import launch from "../config/catalog-launch-draft.json" with {type:"json"};
+import shipping from "../config/shipping-launch-draft.json" with {type:"json"};
 function previewQuote(body) {
   if (!body || !Array.isArray(body.items) || body.items.length<1 || body.items.length>20 || typeof body.gov!=="string" || !Object.hasOwn(shipping.carrierEGPByGovernorate,body.gov)) throw Error("INVALID_CART");
   let subtotal=0,totalQty=0;
@@ -112,7 +112,11 @@ export default {
     }
     if(url.pathname==="/preview/quote") {
       const origin=request.headers.get("Origin");
-      const allowed=["https://orkahomewear.com","https://www.orkahomewear.com"];
+      const allowed=[
+        "https://orkahomewear.com",
+        "https://www.orkahomewear.com",
+        "https://orka-homewear-store-47h.pages.dev"
+      ];
       if(origin && !allowed.includes(origin)) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
       if(origin) Object.assign(headers,{"Access-Control-Allow-Origin":origin,"Vary":"Origin","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"});
       if(request.method==="OPTIONS") return new Response(null,{status:204,headers});
