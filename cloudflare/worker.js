@@ -38,6 +38,21 @@ async function getAccessToken(env) {
     if(!access_token) throw Error("TOKEN_MISSING");
     return access_token;
 }
+async function saveSyntheticOrder(env, order) {
+  const token=await getAccessToken(env);
+  const root="https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents";
+  const path="_checkoutDiagnostics/"+order.orderId;
+  const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+  const fields={requestHash:{stringValue:order.requestHash},totalEGP:{integerValue:String(order.totalEGP)},synthetic:{booleanValue:true}};
+  const created=await fetch(root+"/_checkoutDiagnostics?documentId="+order.orderId,{method:"POST",headers,body:JSON.stringify({fields}),signal:AbortSignal.timeout(8000)});
+  if(!created.ok && created.status!==409) throw Error("WRITE_FAILED");
+  if(created.body) await created.body.cancel();
+  const read=await fetch(root+"/"+path,{headers,signal:AbortSignal.timeout(8000)});
+  if(!read.ok) throw Error("READ_FAILED");
+  const doc=await read.json();
+  if(doc.fields?.requestHash?.stringValue!==order.requestHash || doc.fields?.synthetic?.booleanValue!==true || Number(doc.fields?.totalEGP?.integerValue)!==order.totalEGP) throw Error("MISMATCH");
+  return created.status===409?"existing":"created";
+}
 async function probe(env) {
   try {
     const access_token=await getAccessToken(env);
@@ -57,6 +72,16 @@ export default {
         await pending;
       }
       return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:false},{status:cached.ok?200:503,headers});
+    }
+    if(request.method==="POST" && url.pathname==="/internal/order-storage-test") {
+      if(!env.CHECKOUT_TEST_TOKEN || request.headers.get("Authorization")!=="Bearer "+env.CHECKOUT_TEST_TOKEN) return Response.json({error:"NOT_FOUND"},{status:404,headers});
+      try {
+        const body={requestId:"synthetic-test-0001",customer:"Test Customer",phone:"01000000000",address:"Synthetic address only",gov:"الجيزة",items:[{productId:"101",size:"6",qty:1}]};
+        const order=await buildOrderDraft(body,"synthetic-test",previewQuote);
+        await saveSyntheticOrder(env,order);
+        const repeat=await saveSyntheticOrder(env,order);
+        return Response.json({storageVerified:true,duplicatePrevented:repeat==="existing",checkoutEnabled:false},{headers});
+      } catch {return Response.json({storageVerified:false,checkoutEnabled:false},{status:503,headers});}
     }
     if(request.method==="GET" && url.pathname==="/health/order-validation") {
       try {
