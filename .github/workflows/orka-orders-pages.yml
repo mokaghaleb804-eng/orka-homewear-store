@@ -1,0 +1,72 @@
+name: Deploy the separate ORKA Orders dashboard
+on:
+  workflow_dispatch:
+  push:
+    branches: [integration/orka-launch-current]
+    paths:
+      - 'orka-orders.html'
+      - 'orka-orders.webmanifest'
+      - 'orka-orders-sw.js'
+      - 'orka-orders-icon.svg'
+      - 'orders/**'
+      - 'scripts/build-orders-pages.py'
+      - '.github/workflows/orka-orders-pages.yml'
+permissions:
+  contents: read
+concurrency:
+  group: orka-orders-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the standalone admin app
+        run: |
+          set -euo pipefail
+          python3 scripts/build-orders-pages.py "$RUNNER_TEMP/orka-orders"
+          node --check "$RUNNER_TEMP/orka-orders/orka-orders-sw.js"
+      - name: Deploy and verify the dedicated dashboard
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          token=$(printf '%s' "${CLOUDFLARE_API_TOKEN:?Missing Pages credential}" | tr -d '[:space:]')
+          printf '::add-mask::%s\n' "$token"
+          export CLOUDFLARE_API_TOKEN="$token"
+          project=orka-orders-admin
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account}/pages/projects/$project"
+          metadata="$RUNNER_TEMP/orka-orders-project.json"
+          response=$(curl -sS --max-time 15 -H "Authorization: Bearer $token" -w '%{http_code}' -o "$metadata" "$api")
+          if [ "$response" = 404 ]; then
+            npx --yes wrangler@4 pages project create "$project" --production-branch main
+          else
+            test "$response" = 200
+          fi
+          curl -fsS --max-time 15 -H "Authorization: Bearer $token" "$api" -o "$metadata"
+          subdomain=$(jq -er '.result.subdomain | select(endswith(".pages.dev"))' "$metadata")
+          branch=$(jq -er '.result.production_branch | select(type=="string" and length>0)' "$metadata")
+          test "$subdomain" != orka-homewear-store-47h.pages.dev
+          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/orka-orders" --project-name "$project" --branch "$branch"
+
+          origin="https://$subdomain"
+          response_headers="$RUNNER_TEMP/orka-orders-headers.txt"
+          curl -fsS --retry 6 --retry-all-errors --max-time 15 -D "$response_headers" "$origin/" -o "$RUNNER_TEMP/orka-orders-index.html"
+          grep -Fq '<title>ORKA Orders</title>' "$RUNNER_TEMP/orka-orders-index.html"
+          grep -iq '^x-robots-tag:.*noindex' "$response_headers"
+          curl -fsS --max-time 15 "$origin/orka-orders.webmanifest" | jq -e '.start_url == "./" and .display == "standalone"'
+          printf 'Separate dashboard: %s/\n' "$origin" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          firebase_key=$(python3 -c 'from pathlib import Path; import re; print(re.search(r"apiKey:\"([^\"]+)\"", Path("orka-orders.html").read_text()).group(1))')
+          firebase_config=$(curl -fsS --max-time 15 "https://identitytoolkit.googleapis.com/v1/projects?key=$firebase_key")
+          if jq -e --arg host "$subdomain" '.authorizedDomains | index($host)!=null' <<< "$firebase_config" >/dev/null; then
+            printf '%s\n' 'Firebase Auth authorized domain is present.' | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'Firebase Auth requires adding %s to Authorized domains.\n' "$subdomain" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
