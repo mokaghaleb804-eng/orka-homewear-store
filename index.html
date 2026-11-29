@@ -1360,15 +1360,24 @@ function renderOfferMoney(amount) {
   return `<bdi class="orka-offer-money-ar" dir="rtl">${money(amount)}</bdi><bdi class="orka-offer-money-en" dir="ltr">EGP ${amount}</bdi>`;
 }
 
+function orkaProductSizes(product){
+ if(product.comingSoon&&typeof window.openOrkaNativeCheckout==='function'){
+  return Object.keys(orkaLaunchPrices[String(product.id)]||{});
+ }
+ return product.comingSoon&&!product.pricingPending&&!product.sizes.length
+  ?Object.keys(previewOffersByType[product.previewPriceGroup]):product.sizes;
+}
+
 function previewOfferFor(product,size) {
-  if(product.pricingPending || (product.sizes.length && !product.sizes.includes(size)))return;
+  if(product.pricingPending||!orkaProductSizes(product).includes(size))return;
   return previewOffersByType[product.previewPriceGroup][size];
 }
 
 function renderPreviewOffer(product,size) {
   if(product.pricingPending)return '<div class="price">السعر قريبًا</div>';
   const selectedOffer = previewOfferFor(product,size);
-  const offer = selectedOffer || previewOfferFor(product,product.sizes[0]||'2');
+  const offer = selectedOffer || previewOfferFor(product,orkaProductSizes(product)[0]);
+  if(!offer)return '<div class="price">السعر قريبًا</div>';
   return `${selectedOffer ? '' : '<span class="orka-offer-from">يبدأ من</span>'}
     <div class="orka-offer-amounts">
       <s>${renderOfferMoney(offer.old)}</s>
@@ -1418,13 +1427,13 @@ function syncOrkaProductPurchaseButton(product){
  const button=document.getElementById('detailAdd');
  if(!button)return;
  const available=product&&(!product.comingSoon||(
-  typeof window.openOrkaNativeCheckout==='function'&&!product.pricingPending&&product.sizes.length>0
+  typeof window.openOrkaNativeCheckout==='function'&&!product.pricingPending&&orkaProductSizes(product).length>0
  ));
  button.hidden=!available;
  button.disabled=!available;
  button.textContent='أضف للسلة';
 }
-function openProductDetails(id){const p=products.find(x=>x.id===id);if(!p)return;trackOrkaEvent('view_item',{currency:'EGP',value:Number(p.price)||0,items:[orkaAnalyticsItem(p,'')]});detailProductId=id;document.getElementById('detailImage').src=p.img;const brandLogo=document.querySelector('.header .logo img')||document.querySelector('.brand img');const detailBrandLogo=document.querySelector('.detail-brand-mark img');if(detailBrandLogo&&brandLogo){detailBrandLogo.src=brandLogo.src;}else if(detailBrandLogo){detailBrandLogo.closest('.detail-brand-mark')?.remove();}document.getElementById('detailImage').alt=p.name;document.getElementById('detailName').textContent=p.name;document.getElementById('detailDesc').textContent=p.desc;const detailMaterial=document.getElementById('detailMaterial');detailMaterial.textContent=p.material||'';detailMaterial.hidden=!p.material;document.getElementById('detailPrice').textContent='السعر قريبًا';const galleryHost=document.getElementById('orkaMilanoGallery')||(()=>{const el=document.createElement('div');el.id='orkaMilanoGallery';el.style.cssText='display:flex;gap:8px;overflow-x:auto;margin:12px 0;padding:6px 0;max-width:100%';document.getElementById('detailImage').parentElement.insertAdjacentElement('afterend',el);return el})();galleryHost.replaceChildren();galleryHost.style.display=p.gallery?'flex':'none';if(p.gallery){p.gallery.forEach((src,i)=>{const btn=document.createElement('button');btn.type='button';btn.setAttribute('aria-label','عرض صورة '+(i+1));btn.style.cssText='flex:0 0 68px;width:68px;height:78px;padding:2px;background:#fff;border:1px solid #ddd;border-radius:8px;cursor:pointer';const img=document.createElement('img');img.src=src;img.alt=p.name+' — صورة '+(i+1);img.loading='lazy';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:6px';btn.appendChild(img);btn.addEventListener('click',()=>{document.getElementById('detailImage').src=src;document.getElementById('detailImage').alt=img.alt});galleryHost.appendChild(btn)})}syncOrkaProductPurchaseButton(p);const sizes=p.comingSoon&&!p.pricingPending&&!p.sizes.length?Object.keys(previewOffersByType[p.previewPriceGroup]):p.sizes;const detailSize=document.getElementById('detailSize');detailSize.hidden=!sizes.length;document.querySelector('label[for="detailSize"]').hidden=!sizes.length;detailSize.innerHTML='<option value="">اختار المقاس</option>'+sizes.map(size=>`<option value="${size}">${size}</option>`).join('');document.getElementById('detailWhatsapp').href='https://wa.me/201021006006';updateDetailOffer();document.getElementById('productModal').classList.add('show');document.body.style.overflow='hidden';if(window.orkaPresenceStart)window.orkaPresenceStart(id)}
+function openProductDetails(id){const p=products.find(x=>x.id===id);if(!p)return;trackOrkaEvent('view_item',{currency:'EGP',value:Number(p.price)||0,items:[orkaAnalyticsItem(p,'')]});detailProductId=id;document.getElementById('detailImage').src=p.img;const brandLogo=document.querySelector('.header .logo img')||document.querySelector('.brand img');const detailBrandLogo=document.querySelector('.detail-brand-mark img');if(detailBrandLogo&&brandLogo){detailBrandLogo.src=brandLogo.src;}else if(detailBrandLogo){detailBrandLogo.closest('.detail-brand-mark')?.remove();}document.getElementById('detailImage').alt=p.name;document.getElementById('detailName').textContent=p.name;document.getElementById('detailDesc').textContent=p.desc;const detailMaterial=document.getElementById('detailMaterial');detailMaterial.textContent=p.material||'';detailMaterial.hidden=!p.material;document.getElementById('detailPrice').textContent='السعر قريبًا';const galleryHost=document.getElementById('orkaMilanoGallery')||(()=>{const el=document.createElement('div');el.id='orkaMilanoGallery';el.style.cssText='display:flex;gap:8px;overflow-x:auto;margin:12px 0;padding:6px 0;max-width:100%';document.getElementById('detailImage').parentElement.insertAdjacentElement('afterend',el);return el})();galleryHost.replaceChildren();galleryHost.style.display=p.gallery?'flex':'none';if(p.gallery){p.gallery.forEach((src,i)=>{const btn=document.createElement('button');btn.type='button';btn.setAttribute('aria-label','عرض صورة '+(i+1));btn.style.cssText='flex:0 0 68px;width:68px;height:78px;padding:2px;background:#fff;border:1px solid #ddd;border-radius:8px;cursor:pointer';const img=document.createElement('img');img.src=src;img.alt=p.name+' — صورة '+(i+1);img.loading='lazy';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:6px';btn.appendChild(img);btn.addEventListener('click',()=>{document.getElementById('detailImage').src=src;document.getElementById('detailImage').alt=img.alt});galleryHost.appendChild(btn)})}syncOrkaProductPurchaseButton(p);const sizes=orkaProductSizes(p);const detailSize=document.getElementById('detailSize');detailSize.hidden=!sizes.length;document.querySelector('label[for="detailSize"]').hidden=!sizes.length;detailSize.innerHTML='<option value="">اختار المقاس</option>'+sizes.map(size=>`<option value="${size}">${size}</option>`).join('');document.getElementById('detailWhatsapp').href='https://wa.me/201021006006';updateDetailOffer();document.getElementById('productModal').classList.add('show');document.body.style.overflow='hidden';if(window.orkaPresenceStart)window.orkaPresenceStart(id)}
 function closeProductDetails(){if(window.orkaPresenceStop)window.orkaPresenceStop();document.getElementById('productModal').classList.remove('show');document.body.style.overflow='';detailProductId=null}
 let zoomScale=1,zoomX=0,zoomY=0,zoomPointers=new Map(),zoomStartDistance=0,zoomStartScale=1,zoomDragStart=null;
 function openImageZoom(){const src=document.getElementById('detailImage').src;if(!src)return;const im=document.getElementById('zoomImage');im.src=src;im.alt=document.getElementById('detailImage').alt+' مكبرة';document.getElementById('imageZoom').classList.add('show');resetZoom();}
@@ -1441,7 +1450,7 @@ zoomStage.addEventListener('pointerup',endZoomPointer);zoomStage.addEventListene
 function addDetailToCart(){
  const product=products.find(item=>item.id===detailProductId);
  const size=document.getElementById('detailSize').value;
- if(!product||!size||!product.sizes.includes(size)){toast('اختار المقاس الأول');return;}
+ if(!product||!size||!orkaProductSizes(product).includes(size)){toast('اختار المقاس الأول');return;}
  const offer=previewOfferFor(product,size);
  if(product.comingSoon&&(!window.openOrkaNativeCheckout||!offer))return;
  const price=offer?.price??product.price;
@@ -1625,7 +1634,14 @@ if(checkoutAppCheckSiteKey&&location.origin===checkoutLiveOrigin){
   }
  };
  if(document.getElementById('cartOverlay').classList.contains('show'))updateCart();
- if(detailProductId)syncOrkaProductPurchaseButton(products.find(product=>product.id===detailProductId));
+ if(detailProductId){
+  const product=products.find(item=>item.id===detailProductId);
+  const detailSize=document.getElementById('detailSize');
+  const allowed=orkaProductSizes(product);
+  for(const option of [...detailSize.options])if(option.value&&!allowed.includes(option.value))option.remove();
+  syncOrkaProductPurchaseButton(product);
+  updateDetailOffer();
+ }
 }
 // Keep the customer signed in across page reloads and future visits on this browser.
 try { await setPersistence(auth, browserLocalPersistence); }

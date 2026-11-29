@@ -27,7 +27,7 @@ jobs:
           npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
           node --test cloudflare/*.test.mjs
           node scripts/checkout-security-static.cjs
-          node --test tests/storefront-cleanup.test.cjs
+          node --test tests/storefront-cleanup.test.cjs tests/launch-storefront-sizes.test.mjs
       - name: Verify synthetic order before changing production
         run: |
           set -euo pipefail
