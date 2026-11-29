@@ -19,7 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Deploy disabled checkout scaffold
+      - name: Install Worker dependencies
+        run: npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+      - name: Test Worker checkout and duplicate prevention
+        run: node --test cloudflare/*.test.mjs
+      - name: Deploy disabled checkout Worker
         working-directory: cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -42,4 +46,6 @@ jobs:
           status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"111","size":"2","qty":1}]}' "$base/preview/quote")
           test "$status" = 400
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/orders")
+          test "$status" = 503
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$base/checkout/quote")
           test "$status" = 503

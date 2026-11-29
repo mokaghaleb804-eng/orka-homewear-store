@@ -1,4 +1,5 @@
 function field(v) {
+  if(v instanceof Date)return {timestampValue:v.toISOString()};
   if(typeof v==="string")return {stringValue:v};
   if(typeof v==="boolean")return {booleanValue:v};
   if(Number.isSafeInteger(v))return {integerValue:String(v)};
@@ -20,4 +21,43 @@ export async function persistStagingOrder({root,token,order,fetcher=fetch}) {
   const doc=await existing.json();
   if(doc.fields?.requestHash?.stringValue!==order.requestHash||doc.fields?.uid?.stringValue!==order.uid)throw Error("REQUEST_CONFLICT");
   return {orderId:order.orderId,created:false};
+}
+
+export async function findCustomerOrder({root, token, orderId, uid, hash, fetcher=fetch}) {
+  const response = await fetcher(root+'/orders/'+orderId, {
+    headers:{Authorization:'Bearer '+token},
+    signal:AbortSignal.timeout(8000)
+  });
+  if (response.status === 404) {
+    await response.body?.cancel();
+    return null;
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw Error('ORDER_READ_FAILED');
+  }
+  const {fields} = await response.json();
+  if (fields?.inputHash?.stringValue !== hash || fields?.uid?.stringValue !== uid) {
+    throw Error('REQUEST_CONFLICT');
+  }
+  const totalEGP = Number(fields.totalEGP?.integerValue);
+  if (!Number.isSafeInteger(totalEGP) || totalEGP <= 0) throw Error('INVALID_RECEIPT');
+  return {orderId, totalEGP, reused:true};
+}
+
+export async function createCustomerOrder(args) {
+  const {root, token, order, orderId, fetcher=fetch} = args;
+  const fields = Object.fromEntries(Object.entries(order).map(([key, value]) => [key, field(value)]));
+  const response = await fetcher(root+'/orders?documentId='+orderId, {
+    method:'POST',
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({fields}),
+    signal:AbortSignal.timeout(8000)
+  });
+  await response.body?.cancel();
+  if (response.ok) return {orderId,totalEGP:order.totalEGP,reused:false};
+  if (response.status !== 409) throw Error('ORDER_WRITE_FAILED');
+  const existing = await findCustomerOrder(args);
+  if (!existing) throw Error('ORDER_READ_FAILED');
+  return existing;
 }

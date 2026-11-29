@@ -1100,6 +1100,18 @@ html[lang="ar"] .orka-launch-message{direction:rtl}
 .orka-detail-size-guide{display:block;width:fit-content;margin-block:8px;color:#10294a;font-size:13px;font-weight:700}
 </style>
 <style>#detailSize[hidden],label[for="detailSize"][hidden]{display:none!important}</style>
+<style>
+.orka-native-checkout{width:min(94vw,520px);max-height:90dvh;padding:20px;border:0;border-radius:16px;color:var(--navy);overflow:auto}
+.orka-native-checkout::backdrop{background:#10294a99}
+.orka-native-checkout-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.orka-native-checkout h2{margin:0}
+.orka-native-checkout-heading button{border:0;background:none;font-size:26px;color:inherit}
+.orka-native-checkout form{display:grid;gap:12px;margin-top:16px}
+.orka-native-checkout [hidden]{display:none!important}
+.orka-native-checkout label{display:grid;gap:5px}
+.orka-native-checkout input,.orka-native-checkout select,.orka-native-checkout textarea{width:100%;min-height:42px;padding:9px;border:1px solid #d2c7b7;border-radius:8px;background:#fff;font-size:16px}
+.orka-native-checkout [role=status]{overflow-wrap:anywhere;line-height:1.6}
+</style>
 </head>
 <body>
 <div class="topbar orka-launch-bar" id="orkaLaunchBar">
@@ -1419,6 +1431,7 @@ zoomStage.addEventListener('pointerup',endZoomPointer);zoomStage.addEventListene
 function addDetailToCart(){if(!detailProductId)return;const size=document.getElementById('detailSize').value;if(!size){toast('اختار المقاس الأول');return}const p=products.find(x=>x.id===detailProductId);const found=cart.find(x=>x.id===p.id&&x.size===size);if(found)found.qty++;else cart.push({...p,size,qty:1});trackOrkaEvent('add_to_cart',{currency:'EGP',value:Number(p.price)||0,items:[orkaAnalyticsItem(p,size,1)]});updateCart();closeProductDetails();toast('اتضاف المنتج للسلة بنجاح')}
 
 function addToCart(id){const p=products.find(x=>x.id===id);const size=document.getElementById('size-'+id).value;if(!size){toast('اختار المقاس الأول');return}const found=cart.find(x=>x.id===id&&x.size===size);if(found)found.qty++;else cart.push({...p,size,qty:1});trackOrkaEvent('add_to_cart',{currency:'EGP',value:Number(p.price)||0,items:[orkaAnalyticsItem(p,size,1)]});updateCart();toast('اتضاف المنتج للسلة بنجاح')}
+const orkaShippingGovernorates=['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الغربية','المنوفية','الدقهلية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح','شمال سيناء','جنوب سيناء'];
 const orkaLaunchPrices={"101":{"2":520,"4":520,"6":520,"8":620,"10":660},"102":{"2":535,"4":535,"6":535,"8":635,"10":675},"103":{"2":535,"4":535,"6":535,"8":635,"10":675},"104":{"4":535,"6":535,"8":635,"10":675},"105":{"2":520,"4":520,"6":520,"8":620,"10":660},"106":{"4":535,"6":535,"8":635,"10":675,"12":675},"107":{"4":535,"6":535,"8":635,"10":675,"12":675},"108":{"4":535,"6":535,"8":635,"10":675,"12":675},"109":{"2":520,"4":520,"6":520,"8":620},"110":{"6":535,"8":635,"10":675,"12":675},"111":{"8":635,"10":675,"12":675},"112":{"8":635,"10":675,"12":675}};
 let orkaQuoteRevision=0;
 async function orkaVerifyCart(button,gov,output,revision){
@@ -1445,17 +1458,27 @@ function updateCart(){
  const shipping=80;
  summary.innerHTML='<div class="cart-total"><span>إجمالي المنتجات</span><strong>' +renderOfferMoney(total)+'</strong></div>'+
  '<div hidden data-orka-club-promo style="border:1px solid #E8DCC8;border-radius:10px;padding:12px;margin:10px 0;background:#FFFAF1"><strong style="color:#10294A">ORKA CLUB · المحفظة الجديدة (قريبًا)</strong><p style="margin:8px 0;font-size:12px">10% رصيد على مشتريات المنتجات بالسعر الكامل بعد تأكيد التسليم، صالح 30 يومًا. يمكن استخدام الرصيد على قطعة واحدة في الطلب، والباقي يحتفظ بتاريخ صلاحيته الأصلي. الرصيد شخصي وغير قابل للتحويل. الطلب المستخدم فيه رصيد لا يكتسب رصيدًا جديدًا.</p><small>المحفظة غير مفعّلة حاليًا، ولا يُحسب أي خصم أو رصيد من المتصفح.</small></div>'+
- '<div class="cart-total"><span>الشحن</span><strong>'+shipping+' EGP</strong></div><div class="cart-total"><span>الإجمالي شامل الشحن</span><strong>'+(total+shipping)+' EGP</strong></div><p class="notice">الدفع عند الاستلام. تأكيد الطلب عبر خدمة العملاء حاليًا.</p>';
+ '<div class="cart-total"><span>الشحن</span><strong>'+shipping+' EGP</strong></div><div class="cart-total"><span>الإجمالي شامل الشحن</span><strong>'+(total+shipping)+' EGP</strong></div><p class="notice">الدفع عند الاستلام.'+(window.openOrkaNativeCheckout?'':' تأكيد الطلب عبر خدمة العملاء حاليًا.')+'</p>';
  checkout.innerHTML='<a class="wa-contact" href="https://wa.me/201021006006" target="_blank" rel="noopener">اطلب على واتساب</a>';
  const verify=document.createElement('div');
  const gov=document.createElement('select');
  gov.setAttribute('aria-label','محافظة الشحن');
- for(const name of ['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الغربية','المنوفية','الدقهلية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح','شمال سيناء','جنوب سيناء']){const o=document.createElement('option');o.value=name;o.textContent=name;gov.append(o);}
+ for(const name of orkaShippingGovernorates){const o=document.createElement('option');o.value=name;o.textContent=name;gov.append(o);}
  const button=document.createElement('button');button.type='button';button.textContent='تحقق من إجمالي الطلب';
  const output=document.createElement('p');output.setAttribute('role','status');
  gov.addEventListener('change',()=>{output.textContent='';});
  button.addEventListener('click',()=>orkaVerifyCart(button,gov.value,output,revision));
- verify.append(gov,button,output);checkout.prepend(verify);
+ verify.append(gov,button,output);
+ if(window.openOrkaNativeCheckout){
+  const orderButton=document.createElement('button');
+  orderButton.type='button';
+  orderButton.className='btn';
+  orderButton.textContent='إتمام الطلب من الموقع';
+  orderButton.addEventListener('click',window.openOrkaNativeCheckout);
+  checkout.prepend(orderButton);
+ }else{
+  checkout.prepend(verify);
+ }
  const legacyCheckoutForm=checkout.querySelector('form.checkout-form');
  if(legacyCheckoutForm)legacyCheckoutForm.remove();
  const legacyCheckoutHeading=checkout.querySelector('h4');
@@ -1534,6 +1557,7 @@ window.addEventListener('load',function(){try{if(typeof renderProducts==='functi
 </script>
 
 <script type="module">
+import {checkoutAppCheckSiteKey} from "./checkout/release-config.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, FacebookAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, EmailAuthProvider, signInWithEmailAndPassword, linkWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where, limit, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
@@ -1547,6 +1571,33 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+if(checkoutAppCheckSiteKey){
+ let dialogPromise;
+ const readCart=()=>cart.map(({id,size,qty})=>({id,size,qty}));
+ window.openOrkaNativeCheckout=async()=>{
+  try{
+   dialogPromise??=import('./checkout/storefront-checkout-form.mjs').then(({createCheckoutDialog})=>
+    createCheckoutDialog({
+     app,
+     siteKey:checkoutAppCheckSiteKey,
+     governorates:orkaShippingGovernorates,
+     readCart,
+     onOrder(orderedCart){
+      if(JSON.stringify(readCart())===JSON.stringify(orderedCart)){
+       cart=[];
+       updateCart();
+      }
+     }
+    })
+   );
+   (await dialogPromise).open();
+  }catch{
+   dialogPromise=null;
+   toast('تعذر فتح صفحة الطلب. حاول مرة تانية.');
+  }
+ };
+ if(document.getElementById('cartOverlay').classList.contains('show'))updateCart();
+}
 // Keep the customer signed in across page reloads and future visits on this browser.
 try { await setPersistence(auth, browserLocalPersistence); }
 catch (err) { console.warn("ORKA local auth persistence unavailable; Firebase default persistence will be used:", err); }
@@ -1665,7 +1716,7 @@ window.loadOrkaCustomerOrders = async(uid) => {
    return '<article style="border:1px solid #e8e4dc;border-radius:9px;padding:13px;margin:10px 0">'+
     '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="color:var(--navy)">طلب #'+escapeAdminText(o.id.slice(0,8))+'</strong><strong>'+status+'</strong></div>'+
     '<p style="margin:8px 0;font-size:11px;color:var(--muted)">المحافظة: '+escapeAdminText(o.gov||'')+'<br>'+items+'</p>'+
-    '<div style="font-weight:900;color:var(--navy)">'+Number(o.payableTotal??o.total??0).toLocaleString('ar-EG')+' جنيه بعد الخصم</div>'+(Number(o.discount||0)>0?'<small style="display:block;color:var(--muted)">إجمالي الخصومات: '+Number(o.discount).toLocaleString('ar-EG')+' جنيه</small>':'')+
+    '<div style="font-weight:900;color:var(--navy)">'+Number(o.totalEGP??o.payableTotal??o.total??0).toLocaleString('ar-EG')+' جنيه'+(Number.isSafeInteger(o.shippingEGP)?' شامل الشحن':' بعد الخصم')+'</div>'+(Number(o.discount||0)>0?'<small style="display:block;color:var(--muted)">إجمالي الخصومات: '+Number(o.discount).toLocaleString('ar-EG')+' جنيه</small>':'')+
     (o.pointsAwarded===true?'<p hidden data-orka-club-promo style="color:#16845b;font-size:11px;margin-bottom:0">تم تحديث مكافآت ORKA CLUB بعد الاستلام.</p>':'<p hidden data-orka-club-promo style="font-size:11px;color:var(--muted);margin-bottom:0">تُضاف مكافآت ORKA CLUB بعد تأكيد الاستلام.</p>')+
    '</article>';
   }).join('');
@@ -1720,8 +1771,8 @@ window.loadOrkaAdminOrders = async() => {
    return '<article style="border:1px solid #e8e4dc;border-radius:10px;padding:14px;margin:12px 0">'+
     '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>طلب #'+escapeAdminText(o.id)+'</strong><strong>'+escapeAdminText(o.status||'pending')+'</strong></div>'+
     '<p><b>العميل:</b> '+escapeAdminText(o.customer||'')+' · '+escapeAdminText(o.phone||'')+'<br><b>المحافظة:</b> '+escapeAdminText(o.gov||'')+'<br><b>العنوان:</b> '+escapeAdminText(o.address||'')+'</p>'+
-    '<p><b>المنتجات:</b><br>'+items+'</p><p><b>قيمة المنتجات:</b> '+Number(o.productSubtotal??o.total??0).toLocaleString('ar-EG')+' جنيه<br><b>خصم العضوية:</b> '+Number(o.membershipDiscount||0).toLocaleString('ar-EG')+' جنيه<br><b>رصيد المكافآت المستخدم:</b> '+Number(o.rewardCreditUsed||0).toLocaleString('ar-EG')+' جنيه<br><b>خصم نقاط قديم:</b> '+(o.loyaltyVersion===2?0:Number(o.discount||0)).toLocaleString('ar-EG')+' جنيه<br><b>الإجمالي بعد الخصم وقبل الشحن:</b> '+Number(o.payableTotal??o.total??0).toLocaleString('ar-EG')+' جنيه</p>'+
-    (isDone?'<p style="color:#16845b;font-weight:800">تم تأكيد التسليم وتحديث مكافآت الولاء.</p>':(o.status==='pending'?'<button class="btn" onclick="window.deliverOrkaOrder(\''+escapeAdminText(o.id)+'\')">تأكيد الاستلام وتحديث المكافآت</button>':'<p>حالة الطلب: '+escapeAdminText(o.status||'')+'</p>'))+
+    '<p><b>المنتجات:</b><br>'+items+'</p><p><b>قيمة المنتجات:</b> '+Number(o.subtotalEGP??o.productSubtotal??o.total??0).toLocaleString('ar-EG')+' جنيه<br><b>خصم العضوية:</b> '+Number(o.membershipDiscount||0).toLocaleString('ar-EG')+' جنيه<br><b>رصيد المكافآت المستخدم:</b> '+Number(o.rewardCreditUsed||0).toLocaleString('ar-EG')+' جنيه<br><b>خصم نقاط قديم:</b> '+(o.loyaltyVersion===2?0:Number(o.discount||0)).toLocaleString('ar-EG')+' جنيه'+(Number.isSafeInteger(o.shippingEGP)?'<br><b>الشحن:</b> '+o.shippingEGP.toLocaleString('ar-EG')+' جنيه<br><b>الإجمالي شامل الشحن:</b> ':'<br><b>الإجمالي بعد الخصم وقبل الشحن:</b> ')+Number(o.totalEGP??o.payableTotal??o.total??0).toLocaleString('ar-EG')+' جنيه</p>'+
+    (isDone?'<p style="color:#16845b;font-weight:800">تم تأكيد التسليم وتحديث مكافآت الولاء.</p>':(o.status==='pending'&&o.loyaltyEligible!==false?'<button class="btn" onclick="window.deliverOrkaOrder(\''+escapeAdminText(o.id)+'\')">تأكيد الاستلام وتحديث المكافآت</button>':'<p>حالة الطلب: '+escapeAdminText(o.status||'')+'</p>'))+
    '</article>';
   }).join('');
  }catch(err){console.error('ORKA orders load failed:',err);host.innerHTML='<p style="color:#a60f36">تعذر تحميل الطلبات. تأكد من نشر قواعد Firestore وأن حسابك الإداري صحيح.</p>';}
@@ -1736,7 +1787,7 @@ window.deliverOrkaOrder = async(orderId) => {
    const orderSnap=await tx.get(orderRef);
    if(!orderSnap.exists())throw new Error('الطلب غير موجود.');
    const order=orderSnap.data();
-   if(order.status!=='pending'||order.pointsAwarded===true)throw new Error('تم اعتماد هذا الطلب من قبل أو تغيرت حالته.');
+   if(order.status!=='pending'||order.pointsAwarded===true||order.loyaltyEligible===false)throw new Error('تم اعتماد هذا الطلب من قبل أو تغيرت حالته.');
    if(!order.uid)throw new Error('الطلب لا يحتوي على حساب عميل مرتبط.');
    const customerRef=doc(db,'customers',order.uid);
    const customerSnap=await tx.get(customerRef);

@@ -9,7 +9,7 @@ process.env.GCLOUD_PROJECT='demo-orka-checkout';
 process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080';
 process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099';
 async function main(){
-  await build({entryPoints:[path.join(root,'tests/preview/main.js')],bundle:true,format:'esm',write:true,outfile:path.join(root,'.firebase/preview/main.js'),platform:'browser',plugins:[{name:'local-firebase-sdk',setup(b){b.onResolve({filter:/^https:\/\/www\.gstatic\.com\/firebasejs\/13\.0\.0\/firebase-(auth|functions)\.js$/},args=>b.resolve('firebase/'+args.path.match(/firebase-(auth|functions)\.js$/)[1],{resolveDir:root,kind:'import-statement'}));}}]});
+  await build({entryPoints:[path.join(root,'tests/preview/main.js')],bundle:true,format:'esm',write:true,outfile:path.join(root,'.firebase/preview/main.js'),platform:'browser',plugins:[{name:'local-firebase-sdk',setup(b){b.onResolve({filter:/^https:\/\/www\.gstatic\.com\/firebasejs\/13\.0\.0\/firebase-(auth|functions|app-check)\.js$/},args=>b.resolve('firebase/'+args.path.match(/firebase-(auth|functions|app-check)\.js$/)[1],{resolveDir:root,kind:'import-statement'}));}}]});
   const child=spawn(process.execPath,[path.join(root,'node_modules/firebase-tools/lib/bin/firebase.js'),'emulators:start','--config','firebase.emulator.json','--project','demo-orka-checkout','--only','firestore,auth'],{cwd:root,env:{...process.env},stdio:['ignore','pipe','pipe']});
   const callable=spawn(process.execPath,[path.join(root,'tests/callable-harness.cjs')],{cwd:root,env:{...process.env},stdio:['ignore','pipe','pipe']});
   callable.stdout.on('data',b=>process.stdout.write(b));callable.stderr.on('data',b=>process.stderr.write(b));

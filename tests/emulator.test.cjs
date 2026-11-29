@@ -175,12 +175,39 @@ test('HTTP callable: emulator Google and guest auth, App Check rejection, and tr
   const missing=await invoke('quoteOrkaOrder',input(),google.idToken,null);assert.equal(missing.error?.status,'UNAUTHENTICATED');
   const invalid=await invoke('quoteOrkaOrder',input(),google.idToken,'invalid',5002);assert.equal(invalid.error?.status,'UNAUTHENTICATED',JSON.stringify(invalid));
   const fake=await invoke('quoteOrkaOrder',input(),google.idToken,token,5002);assert.equal(fake.error?.status,'UNAUTHENTICATED',JSON.stringify(fake));
+  const {createStorefrontCheckout}=await import('../checkout/storefront-checkout.mjs');
+  const admin=env.authenticatedContext('admin',{firebase:{sign_in_provider:'google.com'}}).firestore();
   for(const mode of ['registered','guest']) {
     const auth=mode==='registered'?google:await signIn('guest'),data=input({checkoutMode:mode});
-    const quote=await invoke('quoteOrkaOrder',data,auth.idToken);assert.ok(quote.result?.quoteId,JSON.stringify(quote));
-    const result=await invoke('createOrkaOrder',{...data,quoteId:quote.result.quoteId},auth.idToken);assert.ok(result.result?.orderId,JSON.stringify(result));
-    const replay=await invoke('createOrkaOrder',{...data,quoteId:quote.result.quoteId},auth.idToken);assert.equal(replay.result?.orderId,result.result.orderId);
-    const order=(await db.doc('orders/'+result.result.orderId).get()).data();assert.equal(order.uid,auth.localId);assert.equal(order.totalEGP,295);
+    const cart=data.items.map(({productId,size,qty})=>({id:productId,size,qty}));
+    const customer={name:data.customer,phone:data.phone,gov:data.gov,address:data.address,notes:data.notes};
+    const checkout=createStorefrontCheckout({
+      app:null,
+      readCart:()=>cart,
+      quoteOrder:async(_app,checkoutMode,details,items)=>{
+        const quote=await invoke('quoteOrkaOrder',{...data,checkoutMode,customer:details.name,items},auth.idToken);
+        assert.ok(quote.result?.quoteId,JSON.stringify(quote));
+        return quote.result;
+      },
+      createOrder:async(_app,checkoutMode,details,items,quoteId)=>{
+        const response=await invoke('createOrkaOrder',{...data,checkoutMode,customer:details.name,items,quoteId},auth.idToken);
+        assert.ok(response.result?.orderId,JSON.stringify(response));
+        return response.result;
+      }
+    });
+    const quote=await checkout.review(mode,customer);
+    assert.equal(quote.totalEGP,295);
+    cart[0].qty++;
+    await assert.rejects(checkout.confirm(mode,customer,quote.quoteId),/راجع الطلب مجددًا/);
+    cart[0].qty--;
+    const result=await checkout.confirm(mode,customer,quote.quoteId);
+    const retry=await checkout.confirm(mode,customer,quote.quoteId);
+    assert.equal(retry.orderId,result.orderId);
+    assert.equal(retry.reused,true);
+    const order=(await assertSucceeds(getDoc(doc(admin,'orders',result.orderId)))).data();
+    assert.equal(order.uid,auth.localId);
+    assert.equal(order.totalEGP,295);
+    assert.equal(order.loyaltyEligible,false);
   }
 });
 

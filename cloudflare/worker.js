@@ -1,3 +1,4 @@
+import {checkoutIsEnabled, handleCustomerCheckout, readCheckoutBody} from './customer-checkout.mjs';
 import {persistStagingOrder} from "./order-storage.mjs";
 import {buildOrderDraft} from "./order-draft.mjs";
 import launch from "../config/catalog-launch-draft.json" with {type:"json"};
@@ -15,7 +16,7 @@ function previewQuote(body) {
     const unitPriceEGP=p.priceEGPBySize[item.size];
     if(!Number.isSafeInteger(unitPriceEGP)||unitPriceEGP<=0) throw Error("INVALID_PRICE");
     totalQty+=item.qty; subtotal+=unitPriceEGP*item.qty;
-    return {productId:item.productId,size:item.size,qty:item.qty,unitPriceEGP};
+    return {productId:item.productId,name:p.name,size:item.size,qty:item.qty,unitPriceEGP};
   });
   if(totalQty>30) throw Error("INVALID_QUANTITY");
   const shippingEGP=shipping.carrierEGPByGovernorate[body.gov];
@@ -66,13 +67,13 @@ export default {
   async fetch(request,env) {
     const url = new URL(request.url);
     const headers = {"Cache-Control":"no-store"};
-    if(request.method === "GET" && url.pathname === "/health") return Response.json({service:"orka-checkout",checkoutEnabled:false},{headers});
+    if(request.method === "GET" && url.pathname === "/health") return Response.json({service:"orka-checkout",checkoutEnabled:checkoutIsEnabled(env)},{headers});
     if(request.method === "GET" && url.pathname === "/health/firebase") {
       if(!cached || Date.now()-cached.time>60000) {
         if(!pending) pending = probe(env).then(ok=>{cached={ok,time:Date.now()};return ok;}).finally(()=>{pending=null;});
         await pending;
       }
-      return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:false},{status:cached.ok?200:503,headers});
+      return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:checkoutIsEnabled(env)},{status:cached.ok?200:503,headers});
     }
     if(request.method==="POST" && url.pathname==="/internal/staging-order-status") {
       if(!env.CHECKOUT_TEST_TOKEN || request.headers.get("Authorization")!=="Bearer "+env.CHECKOUT_TEST_TOKEN) return Response.json({error:"NOT_FOUND"},{status:404,headers});
@@ -110,26 +111,32 @@ export default {
         return Response.json({validated:a.totalEGP===600,idempotencyKeyStable:a.orderId===b.orderId,checkoutEnabled:false},{headers});
       } catch {return Response.json({validated:false,checkoutEnabled:false},{status:503,headers});}
     }
-    if(url.pathname==="/preview/quote") {
+    const quotePreview = url.pathname === "/preview/quote";
+    const customerCheckout = url.pathname === "/checkout/quote" || url.pathname === "/orders";
+    if(quotePreview || customerCheckout) {
       const origin=request.headers.get("Origin");
       const allowed=[
         "https://orkahomewear.com",
         "https://www.orkahomewear.com",
         "https://orka-homewear-store-47h.pages.dev"
       ];
-      if(origin && !allowed.includes(origin)) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
-      if(origin) Object.assign(headers,{"Access-Control-Allow-Origin":origin,"Vary":"Origin","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"});
+      if((origin && !allowed.includes(origin)) || (customerCheckout && !origin && checkoutIsEnabled(env))) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
+      if(origin) Object.assign(headers,{"Access-Control-Allow-Origin":origin,"Vary":"Origin","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":customerCheckout?"Content-Type, Authorization, X-Firebase-AppCheck":"Content-Type"});
       if(request.method==="OPTIONS") return new Response(null,{status:204,headers});
     }
-    if(request.method==="POST" && url.pathname==="/preview/quote") {
+    if(customerCheckout) {
+      return handleCustomerCheckout(request, env, {
+        headers,
+        quote:previewQuote,
+        orderStore:async()=>({
+          root:"https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents",
+          token:await getAccessToken(env)
+        })
+      });
+    }
+    if(request.method==="POST" && quotePreview) {
       try {
-        if(!request.headers.get("content-type")?.startsWith("application/json")) throw Error("INVALID_CONTENT_TYPE");
-        const reader=request.body?.getReader();
-        if(!reader) throw Error("INVALID_BODY");
-        let bytes=0; const decoder=new TextDecoder(); let raw="";
-        while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>8192){await reader.cancel();throw Error("BODY_TOO_LARGE");}raw+=decoder.decode(value,{stream:true});}
-        raw+=decoder.decode();
-        return Response.json(previewQuote(JSON.parse(raw)),{headers});
+        return Response.json(previewQuote(await readCheckoutBody(request)),{headers});
       } catch {return Response.json({error:"INVALID_PREVIEW_CART"},{status:400,headers});}
     }
     return Response.json({error:"CHECKOUT_DISABLED"},{status:503,headers});
