@@ -39,8 +39,14 @@ rollback() {
 }
 trap rollback EXIT
 
-worker_changed=true
-deploy_worker true
+browser_check=production
+if [ "${1:-}" = --pages-only ]; then
+  test "$previous_live" = true
+  browser_check=cart
+else
+  worker_changed=true
+  deploy_worker true
+fi
 curl -fsS --max-time 15 --retry 5 --retry-all-errors "$worker_base/health/firebase" |
   jq -e '.firebaseConnected and .checkoutEnabled'
 # Customer order writes must still require a valid identity on the live service.
@@ -53,7 +59,7 @@ CLOUDFLARE_API_TOKEN="$pages_token" npx --yes wrangler@4 pages deploy "$RUNNER_T
 for attempt in 1 2 3; do
   if curl -fsS --max-time 10 -D - -o /dev/null "$buyer_origin/orka-orders.html" |
       tr -d '\r' | grep -iFx 'location: https://orka-orders-admin.pages.dev/' &&
-     node tests/checkout-qa/verify-pages-release.mjs production; then
+     node tests/checkout-qa/verify-pages-release.mjs "$browser_check"; then
     printf '%s\n' "Live storefront: $buyer_origin" >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
