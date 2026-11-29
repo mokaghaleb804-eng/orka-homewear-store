@@ -8,7 +8,8 @@ const browser = await chromium.launch();
 const mode = process.argv[2];
 try {
   const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-  await page.addInitScript(() => localStorage.setItem('orka-language','ar'));
+  page.on('pageerror', error => console.log('Browser error: '+error.message));
+  page.on('requestfailed', request => console.log('Request failed: '+new URL(request.url()).hostname+' '+request.failure()?.errorText));
   if (mode === 'admin') {
     const response = await page.goto('https://orka-orders-admin.pages.dev/');
     assert.ok(response?.ok(), 'The independent admin dashboard is unavailable');
@@ -39,7 +40,7 @@ try {
     await page.locator('#detailSize').selectOption('6');
     await page.locator('#detailAdd').click();
     await page.locator('button[onclick="openCart()"]').first().click();
-    const checkout=page.getByRole('button',{name:'إتمام الطلب من الموقع'});
+    const checkout=page.locator('#checkoutArea button.btn');
     await checkout.waitFor({state:'visible'});
     assert.equal(await page.locator('#checkoutArea a[href*="wa.me"]').count(),0);
     await checkout.click();
@@ -53,9 +54,14 @@ try {
       await form.locator('[name=phone]').fill('01000000000');
       await form.locator('[name=gov]').selectOption('الجيزة');
       await form.locator('[name=address]').fill('Synthetic checkout address for quote only');
-      const quoteResponse = page.waitForResponse(response => response.url().endsWith('/checkout/quote'));
-      await form.locator('button[type=submit]').click();
-      const quote = await quoteResponse;
+      const dialogStatus = page.locator('.orka-native-checkout [role=status]');
+      assert.deepEqual(await form.locator(':invalid').evaluateAll(inputs => inputs.map(input => input.name)), []);
+      const quote = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/checkout/quote', {timeout:22000}),
+        form.locator('button[type=submit]').click()
+      ]).then(([response]) => response).catch(async error => {
+        throw Error('Checkout quote did not respond: ' + await dialogStatus.innerText(), {cause:error});
+      });
       const details = await quote.json();
       assert.ok(quote.ok(), 'The storefront quote failed (HTTP '+quote.status()+'): '+details.error);
       assert.deepEqual([details.subtotalEGP,details.shippingEGP,details.totalEGP],[520,80,600]);
