@@ -1,4 +1,5 @@
-import {verifyCheckoutIdentity} from './checkout-auth.mjs';
+import {handleOrderShipment} from './order-shipment.mjs';
+import {verifyAdminIdentity, verifyCheckoutIdentity} from './checkout-auth.mjs';
 import {checkoutIsEnabled, handleCustomerCheckout, readCheckoutBody} from './customer-checkout.mjs';
 import {persistStagingOrder} from "./order-storage.mjs";
 import {buildOrderDraft} from "./order-draft.mjs";
@@ -24,6 +25,7 @@ function previewQuote(body) {
   return {preview:true,checkoutEnabled:false,items,subtotalEGP:subtotal,shippingEGP,totalEGP:subtotal+shippingEGP,paymentMethod:"COD"};
 }
 const project = "orka-homewear-e63db";
+const firestoreRoot = "https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents";
 const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 const enc = value => b64(new TextEncoder().encode(JSON.stringify(value)));
 let cached = null, pending = null;
@@ -68,6 +70,13 @@ export default {
   async fetch(request,env) {
     const url = new URL(request.url);
     const headers = {"Cache-Control":"no-store"};
+    if (url.pathname === '/admin/orders/ship') {
+      return handleOrderShipment(request, env.CHECKOUT_RATE_LIMIT, {
+        authenticate: verifyAdminIdentity,
+        root: firestoreRoot,
+        getToken: () => getAccessToken(env)
+      });
+    }
     if(request.method === "GET" && url.pathname === "/health") return Response.json({service:"orka-checkout",checkoutEnabled:checkoutIsEnabled(env)},{headers});
     if(request.method === "GET" && url.pathname === "/health/firebase") {
       if(!cached || Date.now()-cached.time>60000) {
