@@ -1420,7 +1420,19 @@ function addDetailToCart(){if(!detailProductId)return;const size=document.getEle
 
 function addToCart(id){const p=products.find(x=>x.id===id);const size=document.getElementById('size-'+id).value;if(!size){toast('اختار المقاس الأول');return}const found=cart.find(x=>x.id===id&&x.size===size);if(found)found.qty++;else cart.push({...p,size,qty:1});trackOrkaEvent('add_to_cart',{currency:'EGP',value:Number(p.price)||0,items:[orkaAnalyticsItem(p,size,1)]});updateCart();toast('اتضاف المنتج للسلة بنجاح')}
 const orkaLaunchPrices={"101":{"2":520,"4":520,"6":520,"8":620,"10":660},"102":{"2":535,"4":535,"6":535,"8":635,"10":675},"103":{"2":535,"4":535,"6":535,"8":635,"10":675},"104":{"4":535,"6":535,"8":635,"10":675},"105":{"2":520,"4":520,"6":520,"8":620,"10":660},"106":{"4":535,"6":535,"8":635,"10":675,"12":675},"107":{"4":535,"6":535,"8":635,"10":675,"12":675},"108":{"4":535,"6":535,"8":635,"10":675,"12":675},"109":{"2":520,"4":520,"6":520,"8":620},"110":{"6":535,"8":635,"10":675,"12":675},"111":{"8":635,"10":675,"12":675},"112":{"8":635,"10":675,"12":675}};
+let orkaQuoteRevision=0;
+async function orkaVerifyCart(button,gov,output,revision){
+ button.disabled=true;output.textContent='جاري التحقق من السعر...';
+ try{
+ const {requestWorkerQuote}=await import('./checkout/worker-quote-client.mjs');
+ const q=await requestWorkerQuote(cart,gov);
+ if(revision!==orkaQuoteRevision)return;
+ output.textContent='الإجمالي المؤكد شامل الشحن: '+q.totalEGP+' EGP';
+ }catch{if(revision===orkaQuoteRevision)output.textContent='تعذر التحقق من السعر. حاول مرة أخرى أو تواصل مع خدمة العملاء.';}
+ finally{button.disabled=false;}
+}
 function updateCart(){
+ const revision=++orkaQuoteRevision;
  for(const item of cart){const price=orkaLaunchPrices[String(item.id)]?.[String(item.size)];if(Number.isSafeInteger(price)&&price>0)item.price=price;}
  persistOrkaCart();
  document.getElementById('cartCount').textContent=cart.reduce((sum,item)=>sum+item.qty,0);
@@ -1435,6 +1447,15 @@ function updateCart(){
  '<div hidden data-orka-club-promo style="border:1px solid #E8DCC8;border-radius:10px;padding:12px;margin:10px 0;background:#FFFAF1"><strong style="color:#10294A">ORKA CLUB · المحفظة الجديدة (قريبًا)</strong><p style="margin:8px 0;font-size:12px">10% رصيد على مشتريات المنتجات بالسعر الكامل بعد تأكيد التسليم، صالح 30 يومًا. يمكن استخدام الرصيد على قطعة واحدة في الطلب، والباقي يحتفظ بتاريخ صلاحيته الأصلي. الرصيد شخصي وغير قابل للتحويل. الطلب المستخدم فيه رصيد لا يكتسب رصيدًا جديدًا.</p><small>المحفظة غير مفعّلة حاليًا، ولا يُحسب أي خصم أو رصيد من المتصفح.</small></div>'+
  '<div class="cart-total"><span>الشحن</span><strong>'+shipping+' EGP</strong></div><div class="cart-total"><span>الإجمالي شامل الشحن</span><strong>'+(total+shipping)+' EGP</strong></div><p class="notice">الدفع عند الاستلام. تأكيد الطلب عبر خدمة العملاء حاليًا.</p>';
  checkout.innerHTML='<a class="wa-contact" href="https://wa.me/201021006006" target="_blank" rel="noopener">اطلب على واتساب</a>';
+ const verify=document.createElement('div');
+ const gov=document.createElement('select');
+ gov.setAttribute('aria-label','محافظة الشحن');
+ for(const name of ['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الغربية','المنوفية','الدقهلية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح','شمال سيناء','جنوب سيناء']){const o=document.createElement('option');o.value=name;o.textContent=name;gov.append(o);}
+ const button=document.createElement('button');button.type='button';button.textContent='تحقق من إجمالي الطلب';
+ const output=document.createElement('p');output.setAttribute('role','status');
+ gov.addEventListener('change',()=>{output.textContent='';});
+ button.addEventListener('click',()=>orkaVerifyCart(button,gov.value,output,revision));
+ verify.append(gov,button,output);checkout.prepend(verify);
  const legacyCheckoutForm=checkout.querySelector('form.checkout-form');
  if(legacyCheckoutForm)legacyCheckoutForm.remove();
  const legacyCheckoutHeading=checkout.querySelector('h4');
