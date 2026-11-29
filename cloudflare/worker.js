@@ -110,6 +110,13 @@ export default {
         return Response.json({validated:a.totalEGP===600,idempotencyKeyStable:a.orderId===b.orderId,checkoutEnabled:false},{headers});
       } catch {return Response.json({validated:false,checkoutEnabled:false},{status:503,headers});}
     }
+    if(url.pathname==="/preview/quote") {
+      const origin=request.headers.get("Origin");
+      const allowed=["https://orkahomewear.com","https://www.orkahomewear.com"];
+      if(origin && !allowed.includes(origin)) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
+      if(origin) Object.assign(headers,{"Access-Control-Allow-Origin":origin,"Vary":"Origin","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"});
+      if(request.method==="OPTIONS") return new Response(null,{status:204,headers});
+    }
     if(request.method==="POST" && url.pathname==="/preview/quote") {
       try {
         if(!request.headers.get("content-type")?.startsWith("application/json")) throw Error("INVALID_CONTENT_TYPE");
