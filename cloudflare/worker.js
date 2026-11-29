@@ -73,6 +73,9 @@ export default {
       }
       return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:false},{status:cached.ok?200:503,headers});
     }
+    if(request.method==="GET" && url.pathname==="/internal/test") {
+      return new Response(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORKA Storage Test</title><body style="font:18px system-ui;max-width:480px;margin:40px auto;padding:20px"><h2>اختبار حفظ طلب ORKA</h2><form id="form"><label for="token">مفتاح الاختبار</label><input id="token" type="password" required autocomplete="off" style="display:block;width:100%;margin:16px 0;padding:10px"><button type="submit">اختبار الحفظ</button></form><pre id="result" dir="ltr" style="white-space:pre-wrap"></pre><script>document.getElementById("form").addEventListener("submit",async e=>{e.preventDefault();const t=document.getElementById("token"),out=document.getElementById("result"),button=e.target.querySelector("button");const token=t.value;t.value="";button.disabled=true;out.textContent="Testing...";try{const r=await fetch("/internal/order-storage-test",{method:"POST",headers:{Authorization:"Bearer "+token},cache:"no-store"});out.textContent=JSON.stringify(await r.json(),null,2);}catch{out.textContent="Network error";}finally{button.disabled=false;}});</script></body></html>`,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'"}});
+    }
     if(request.method==="POST" && url.pathname==="/internal/order-storage-test") {
       if(!env.CHECKOUT_TEST_TOKEN || request.headers.get("Authorization")!=="Bearer "+env.CHECKOUT_TEST_TOKEN) return Response.json({error:"NOT_FOUND"},{status:404,headers});
       try {
