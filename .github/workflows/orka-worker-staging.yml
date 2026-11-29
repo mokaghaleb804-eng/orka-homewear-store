@@ -64,3 +64,25 @@ jobs:
           test "$status" = 503
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$base/checkout/quote")
           test "$status" = 503
+      - name: Stage the browser checkout diagnostic
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          project=orka-homewear-store
+          preview_branch=checkout-qa
+          project_url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$project"
+          result="$RUNNER_TEMP/orka-pages-project.json"
+          http_status=$(curl -sS -o "$result" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$project_url")
+          if [ "$http_status" != 200 ]; then
+            printf '%s\n' "::warning::The Cloudflare token could not inspect the Pages project (HTTP $http_status); the live store was not modified."
+            printf '%s\n' "Pages preview was not deployed (Cloudflare HTTP $http_status)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          production_branch=$(jq -er '.result.production_branch | select(type=="string" and length>0)' "$result")
+          test "$production_branch" != "$preview_branch"
+          preview_dir="$RUNNER_TEMP/orka-checkout-qa"
+          mkdir -p "$preview_dir"
+          cp tests/checkout-qa/index.html tests/checkout-qa/main.mjs checkout/release-config.mjs "$preview_dir/"
+          npx --yes wrangler@4 pages deploy "$preview_dir" --project-name "$project" --branch "$preview_branch"

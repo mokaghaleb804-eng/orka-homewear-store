@@ -2,7 +2,7 @@ import {createRemoteJWKSet, jwtVerify} from 'jose';
 
 const project = 'orka-homewear-e63db';
 const projectNumber = '437918635024';
-const appId = '1:437918635024:web:24df6283d6067e258fe695';
+const appId = '1:437918635024:web:72d53d2a9d3109728fe695';
 const authKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const appCheckKeys = createRemoteJWKSet(new URL('https://firebaseappcheck.googleapis.com/v1/jwks'));
 

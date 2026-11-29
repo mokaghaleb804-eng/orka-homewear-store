@@ -1,3 +1,4 @@
+import {verifyCheckoutIdentity} from './checkout-auth.mjs';
 import {checkoutIsEnabled, handleCustomerCheckout, readCheckoutBody} from './customer-checkout.mjs';
 import {persistStagingOrder} from "./order-storage.mjs";
 import {buildOrderDraft} from "./order-draft.mjs";
@@ -110,6 +111,54 @@ export default {
         const b=await buildOrderDraft(body,"synthetic-test",previewQuote);
         return Response.json({validated:a.totalEGP===600,idempotencyKeyStable:a.orderId===b.orderId,checkoutEnabled:false},{headers});
       } catch {return Response.json({validated:false,checkoutEnabled:false},{status:503,headers});}
+    }
+    if(url.pathname === "/checkout/diagnostic") {
+      const origin = "https://checkout-qa.orka-homewear-store-47h.pages.dev";
+      if(request.headers.get("Origin") !== origin) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
+      Object.assign(headers,{
+        "Access-Control-Allow-Origin":origin,
+        "Vary":"Origin",
+        "Access-Control-Allow-Methods":"POST, OPTIONS",
+        "Access-Control-Allow-Headers":"Authorization, X-Firebase-AppCheck"
+      });
+      if(request.method === "OPTIONS") return new Response(null,{status:204,headers});
+      if(request.method !== "POST") return Response.json({error:"METHOD_NOT_ALLOWED"},{status:405,headers});
+      const ip = request.headers.get("CF-Connecting-IP");
+      if (!ip || !env.CHECKOUT_RATE_LIMIT ||
+          !(await env.CHECKOUT_RATE_LIMIT.limit({key:"diagnostic:"+ip})).success) {
+        return Response.json({error:"RATE_LIMIT"},{status:429,headers});
+      }
+      try {
+        await verifyCheckoutIdentity(request);
+      } catch {
+        return Response.json({error:"VERIFICATION_FAILED"},{status:401,headers});
+      }
+      try {
+        const order = await buildOrderDraft({
+          requestId:"synthetic-app-check-01",
+          customer:"ORKA Checkout Test",
+          phone:"01000000000",
+          address:"Synthetic address only",
+          gov:"الجيزة",
+          items:[{productId:"101",size:"6",qty:1}]
+        },"synthetic-app-check",previewQuote);
+        const args = {
+          root:"https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents",
+          token:await getAccessToken(env),
+          order
+        };
+        await persistStagingOrder(args);
+        const retry = await persistStagingOrder(args);
+        return Response.json({
+          appCheckVerified:true,
+          stored:true,
+          oneOrder:!retry.created,
+          shippingEGP:order.shippingEGP,
+          totalEGP:order.totalEGP
+        },{headers});
+      } catch {
+        return Response.json({error:"STAGING_WRITE_FAILED"},{status:503,headers});
+      }
     }
     const quotePreview = url.pathname === "/preview/quote";
     const customerCheckout = url.pathname === "/checkout/quote" || url.pathname === "/orders";

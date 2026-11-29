@@ -1,10 +1,15 @@
+import {initializeApp, getApps} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js';
+import {checkoutAppCheckAppId} from './release-config.mjs';
 import {getAuth} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app-check.js';
 import {quoteOrkaCheckoutOrder, createOrkaCheckoutOrder} from './secure-checkout-client.js';
 import {createStorefrontCheckout} from './storefront-checkout.mjs';
 
 export function createCheckoutDialog({app, siteKey, governorates, readCart, onOrder}) {
-  const appCheck = initializeAppCheck(app, {
+  const attestationAppName = 'orkaCheckoutAppCheck';
+  const attestationApp = getApps().find(candidate => candidate.name === attestationAppName) ||
+    initializeApp({...app.options,appId:checkoutAppCheckAppId},attestationAppName);
+  const appCheck = initializeAppCheck(attestationApp, {
     provider: new ReCaptchaEnterpriseProvider(siteKey),
     isTokenAutoRefreshEnabled: true
   });
