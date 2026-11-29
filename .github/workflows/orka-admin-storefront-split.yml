@@ -5,6 +5,8 @@ on:
     branches: [integration/orka-launch-current]
     paths:
       - '.github/workflows/orka-admin-storefront-split.yml'
+      - 'checkout/storefront-checkout-form.mjs'
+      - 'tests/checkout-qa/verify-pages-release.mjs'
 permissions:
   contents: read
 concurrency:

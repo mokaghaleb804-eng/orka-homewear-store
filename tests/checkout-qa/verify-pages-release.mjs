@@ -8,6 +8,9 @@ const browser = await chromium.launch();
 const mode = process.argv[2];
 try {
   const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  page.on('console', message => {
+    if (message.text().startsWith('ORKA checkout error:')) console.log(message.text());
+  });
   page.on('pageerror', error => console.log('Browser error: '+error.message));
   page.on('requestfailed', request => console.log('Request failed: '+new URL(request.url()).hostname+' '+request.failure()?.errorText));
   if (mode === 'admin') {
@@ -57,7 +60,10 @@ try {
       const dialogStatus = page.locator('.orka-native-checkout [role=status]');
       assert.deepEqual(await form.locator(':invalid').evaluateAll(inputs => inputs.map(input => input.name)), []);
       const quote = await Promise.all([
-        page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/checkout/quote', {timeout:22000}),
+        Promise.race([
+          page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/checkout/quote', {timeout:18000}),
+          dialogStatus.getByText(/تعذر|تغيّر/).waitFor({timeout:18000}).then(() => { throw Error('Checkout form reported a failure'); })
+        ]),
         form.locator('button[type=submit]').click()
       ]).then(([response]) => response).catch(async error => {
         throw Error('Checkout quote did not respond: ' + await dialogStatus.innerText(), {cause:error});

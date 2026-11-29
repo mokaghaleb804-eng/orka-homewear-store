@@ -89,6 +89,7 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
       await auth.authStateReady();
       await action();
     } catch (error) {
+      console.warn('ORKA checkout error:', error.code || error.name);
       onError(error);
       status.textContent = error.code
         ? 'تعذر إكمال العملية. راجع بياناتك وحاول مرة تانية بنفس السلة.'
