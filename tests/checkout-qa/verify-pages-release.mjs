@@ -15,8 +15,10 @@ try {
     const message = await page.locator('#result').innerText();
     console.log(message);
     assert.match(message,/^نجح.*80 جنيه.*600 جنيه/);
-  } else if (mode === 'production') {
-    const response = await page.goto('https://orka-homewear-store-47h.pages.dev/', {waitUntil:'domcontentloaded'});
+  } else if (mode === 'production' || mode === 'official') {
+    const origin = mode === 'official' ? 'https://www.orkahomewear.com' : 'https://orka-homewear-store-47h.pages.dev';
+    const response = await page.goto(origin+'/', {waitUntil:'domcontentloaded'});
+    assert.equal(new URL(page.url()).origin, origin);
     assert.ok(response?.ok(), 'The production storefront is unavailable');
     await page.waitForFunction(() => typeof window.openOrkaNativeCheckout === 'function');
     await page.locator('#orka-product-101 .details-btn').click();
@@ -37,9 +39,9 @@ try {
     assert.ok(quote.ok(), 'The storefront quote failed (HTTP '+quote.status()+'): '+details.error);
     assert.deepEqual([details.subtotalEGP,details.shippingEGP,details.totalEGP],[520,80,600]);
     await form.locator('[data-confirm]').waitFor({state:'visible'});
-    console.log('Production checkout quote verified: items 520 EGP, shipping 80 EGP, total 600 EGP.');
+    console.log('Live checkout quote verified: items 520 EGP, shipping 80 EGP, total 600 EGP.');
   } else {
-    throw Error('Specify staging or production.');
+    throw Error('Specify staging, production, or official.');
   }
 } finally {
   await browser.close();

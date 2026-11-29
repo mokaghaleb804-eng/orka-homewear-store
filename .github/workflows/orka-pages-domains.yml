@@ -14,9 +14,13 @@ jobs:
   prepare:
     if: github.ref == 'refs/heads/integration/orka-launch-current'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 12
     steps:
-      - name: Add the www hostname and inspect domain validation
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate the www hostname on Cloudflare Pages
         env:
           ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -43,3 +47,40 @@ jobs:
           jq -ce --arg name "$www" '.result[] | select(.name==$name) | {
             name, status, dns: .verification_data.status, tls: .validation_data.status
           }' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          wanted=orka-homewear-store-47h.pages.dev.
+          for n in $(seq 1 10); do
+            authoritative=$(dig @ns1.host-in.net "$www" CNAME +time=4 +tries=1 +short || true)
+            recursive=$(dig @1.1.1.1 "$www" CNAME +time=4 +tries=1 +short || true)
+            printf 'DNS attempt %s: authoritative=%s recursive=%s\n' "$n" "$authoritative" "$recursive"
+            if [ "$authoritative" = "$wanted" ] || [ "$recursive" = "$wanted" ]; then break; fi
+            sleep 8
+          done
+          if [ "$authoritative" != "$wanted" ] && [ "$recursive" != "$wanted" ]; then
+            printf '%s\n' 'The CNAME has not switched to Pages yet.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          verification="$RUNNER_TEMP/orka-www-verification.json"
+          curl -fsS --max-time 20 -H "$auth" "$api/domains/$www" -o "$verification"
+          if [ "$(jq -r '.result.status' "$verification")" != active ]; then
+            retry_http=$(curl -sS --max-time 20 -w '%{http_code}' -X PATCH -H "$auth" "$api/domains/$www" -o "$verification")
+            printf 'Cloudflare validation retry HTTP %s\n' "$retry_http"
+          fi
+          for n in $(seq 1 16); do
+            curl -fsS --max-time 20 -H "$auth" "$api/domains/$www" -o "$verification"
+            jq -c '{dns:.result.verification_data.status,tls:.result.validation_data.status,status:.result.status}' "$verification"
+            if [ "$(jq -r '.result.status' "$verification")" = active ]; then
+              if curl -fsS --max-time 8 "https://$www/checkout/release-config.mjs" | grep -q "https://$www"; then
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          jq -c '{dns:.result.verification_data,tls:{status:.result.validation_data.status,error:.result.validation_data.error_message}}' "$verification" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Test checkout on the official hostname
+        run: |
+          set -euo pipefail
+          export ORKA_BROWSER_TOOLS="$RUNNER_TEMP/orka-domain-test"
+          npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
+          "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
+          node tests/checkout-qa/verify-pages-release.mjs official
