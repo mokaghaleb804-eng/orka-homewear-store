@@ -78,6 +78,20 @@ try {
       assert.equal(facebook.origin,'https://www.facebook.com');
       assert.equal(facebook.searchParams.get('u'),productUrl);
       assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),productUrl);
+      const pinkProduct = await page.request.get(origin+'/products/ork-k07-pk/');
+      assert.ok(pinkProduct.ok(),'The Explorer Pink product page is unavailable');
+      const pinkHtml = await pinkProduct.text();
+      const preview = new URL(pinkHtml.match(/<meta property="og:image" content="([^"]+)">/)?.[1]);
+      assert.equal(preview.origin,'https://www.orkahomewear.com');
+      assert.match(preview.pathname,/^\/images\/share\/ork-k07-pk-.*\.jpg$/);
+      assert.ok(pinkHtml.includes('<meta property="og:image:width" content="1200">'));
+      assert.ok(pinkHtml.includes('<meta property="og:image:height" content="630">'));
+      const previewResponse = await page.request.get(origin+preview.pathname,{
+        headers:{'User-Agent':'facebookexternalhit/1.1'}
+      });
+      assert.ok(previewResponse.ok(),'The Explorer Pink social preview is unavailable');
+      assert.match(previewResponse.headers()['content-type'],/^image\/jpeg\b/);
+      assert.equal((await previewResponse.body()).subarray(0,3).toString('hex'),'ffd8ff');
       await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
       await share.getByRole('button',{name:'Copy link'}).click();
       await share.getByText('Product link copied.',{exact:true}).waitFor();

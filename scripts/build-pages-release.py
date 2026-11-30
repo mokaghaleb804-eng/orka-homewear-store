@@ -64,7 +64,9 @@ def publish_product_pages():
         assert (destination / image).is_file(), f"Missing product image: {image}"
         title = escape(f"{name} | ORKA HOMEWEAR", quote=True)
         description = escape(f"{name} from ORKA Kids. Browse photos, sizes and prices. Order online and pay on delivery.", quote=True)
-        image_url = escape(origin + "/" + image, quote=True)
+        preview = Path("images/share") / f"{sku.lower()}-{Path(image).stem}.jpg"
+        has_preview = (destination / preview).is_file()
+        image_url = escape(origin + "/" + (preview.as_posix() if has_preview else image), quote=True)
         markup = detail.replace('<button class="modal-close" onclick="closeProductDetails()" aria-label="إغلاق">×</button>', '')
         markup = markup.replace('<h2 id="detailName">اسم المنتج</h2>', f'<h1 id="detailName">{escape(name)}</h1>')
         markup = markup.replace('<img class="product-modal-image" id="detailImage" src="" alt="تفاصيل المنتج"',
@@ -83,6 +85,13 @@ def publish_product_pages():
         for key, value in {"type": "product", "title": title, "description": description,
                            "url": url, "image": image_url, "image:alt": escape(name, quote=True)}.items():
             page = re.sub(rf'<meta property="og:{key}" content="[^"]*">', lambda _: f'<meta property="og:{key}" content="{value}">', page, count=1)
+        if has_preview:
+            image_metadata = (
+                '<meta property="og:image:type" content="image/jpeg">\n'
+                '<meta property="og:image:width" content="1200">\n'
+                '<meta property="og:image:height" content="630">\n'
+            )
+            page = page.replace('<meta property="og:image:alt"', image_metadata + '<meta property="og:image:alt"', 1)
         page = re.sub(r'<meta name="twitter:image" content="[^"]*">', lambda _: f'<meta name="twitter:image" content="{image_url}">', page, count=1)
         output = destination / path / "index.html"
         output.parent.mkdir(parents=True, exist_ok=True)
