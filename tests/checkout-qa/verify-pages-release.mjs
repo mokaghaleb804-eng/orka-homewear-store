@@ -40,20 +40,38 @@ try {
     assert.ok(response?.ok(), 'The production storefront is unavailable');
     await page.waitForFunction(() => typeof window.openOrkaNativeCheckout === 'function');
     await page.locator('#orka-product-101 .details-btn').click();
+    await page.waitForURL(/\/products\/ork-k01-bl\/?$/);
+    await page.locator('#detailAdd').waitFor({state:'visible'});
+    assert.match(await page.locator('h1#detailName').innerText(), /MILANO ITALIA/);
+    assert.match(await page.locator('.detail-buy-info').innerText(), /EGP 80/);
     await page.locator('#detailSize').selectOption('6');
+    await page.locator('#detailFitGuide summary').click();
+    assert.equal(await page.locator('#detailFitRows tbody tr').count(),5);
+    assert.match(await page.locator('#detailFitRows tbody tr[data-selected-size]').innerText(), /50\D+67/);
     await page.locator('#detailAdd').click();
-    await page.locator('button[onclick="openCart()"]').first().click();
+    assert.match(await page.locator('#cartSummary').innerText(), /Total including shipping/);
     const checkout=page.locator('#checkoutArea button.btn');
     await checkout.waitFor({state:'visible'});
     assert.equal(await page.locator('#checkoutArea a[href*="wa.me"]').count(),0);
     await checkout.click();
     await page.locator('.orka-native-checkout').waitFor({state:'visible'});
+    assert.equal(await page.locator('.orka-native-checkout h2').innerText(), 'Checkout');
+    assert.equal(await page.locator('.orka-native-checkout').getAttribute('dir'), 'ltr');
+    assert.equal(await page.locator('.orka-native-checkout button[type=submit]').innerText(), 'Review order total');
     if (mode === 'cart') {
       assert.equal(await page.locator('#orkaAdminModal').count(),0);
       const referenceModule = await page.request.get(origin+'/checkout/order-reference.mjs');
       assert.ok(referenceModule.ok(), 'The shared order reference module was not published');
       assert.match(await referenceModule.text(), /export function formatOrderReference/);
-      console.log('Storefront cart opens direct checkout and the admin board is separate.');
+      await page.locator('.orka-native-checkout [data-close]').click();
+      await page.locator('#cartOverlay button[onclick="closeCart()"]').click();
+      await page.locator('#orkaLanguageToggle').click();
+      await page.locator('button[onclick="openCart()"]').first().click();
+      assert.match(await page.locator('#cartSummary').innerText(), /الإجمالي شامل الشحن/);
+      await checkout.click();
+      await page.getByRole('button',{name:'راجع إجمالي الطلب'}).waitFor({state:'visible'});
+      assert.equal(await page.locator('.orka-native-checkout').getAttribute('dir'), 'rtl');
+      console.log('Product page, filtered size guide, purchase information and bilingual checkout verified.');
     } else {
       const form=page.locator('.orka-native-checkout form');
       await form.locator('[name=customer]').fill('ORKA QA Synthetic');
@@ -65,7 +83,7 @@ try {
       const quote = await Promise.all([
         Promise.race([
           page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/checkout/quote', {timeout:18000}),
-          dialogStatus.getByText(/تعذر|تغيّر/).waitFor({timeout:18000}).then(() => { throw Error('Checkout form reported a failure'); })
+          dialogStatus.getByText(/تعذر|تغيّر|couldn’t complete/).waitFor({timeout:18000}).then(() => { throw Error('Checkout form reported a failure'); })
         ]),
         form.locator('button[type=submit]').click()
       ]).then(([response]) => response).catch(async error => {
@@ -93,7 +111,7 @@ try {
         await form.locator('[data-confirm]').click();
         const submitted = (await confirmation).postDataJSON();
         assert.equal(submitted.quoteId, details.quoteId);
-        await page.getByText(new RegExp('تم تسجيل طلبك.*' + expectedReference)).waitFor();
+        await page.getByText(new RegExp('Order placed.*' + expectedReference)).waitFor();
         assert.equal(await form.isVisible(),false);
         assert.equal(await page.locator('#cartCount').innerText(),'0');
         assert.equal(new URL(page.url()).origin,origin);

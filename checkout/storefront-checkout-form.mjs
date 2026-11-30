@@ -30,20 +30,20 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
       <h2 id="orka-native-checkout-title">إتمام الطلب</h2>
       <button type="button" data-close aria-label="إغلاق">×</button>
     </div>
-    <form class="checkout-form" dir="rtl">
+    <form class="checkout-form">
       <label>الاسم<input name="customer" autocomplete="name" required minlength="2" maxlength="80"></label>
-      <label>رقم الموبايل<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required maxlength="24"></label>
+      <label>رقم الموبايل<input name="phone" type="tel" dir="ltr" autocomplete="tel" inputmode="tel" required maxlength="24"></label>
       <label>المحافظة<select name="gov" autocomplete="address-level1" required><option value="">اختار المحافظة</option></select></label>
       <label>العنوان بالتفصيل<textarea name="address" autocomplete="street-address" required minlength="10" maxlength="300"></textarea></label>
       <label>ملاحظات للتوصيل <small>(اختياري)</small><textarea name="notes" maxlength="300"></textarea></label>
       <p>الدفع عند الاستلام. تجهيز الطلب خلال ٣–٥ أيام قبل الشحن.</p>
       <button class="btn" type="submit">راجع إجمالي الطلب</button>
       <section data-quote hidden>
-        <p data-amount></p>
+        <p data-amount translate="no"></p>
         <button class="btn" type="button" data-confirm>أكد الطلب</button>
       </section>
     </form>
-    <p role="status" aria-live="polite"></p>
+    <p role="status" aria-live="polite" translate="no"></p>
   `;
   document.body.append(dialog);
   const form = dialog.querySelector('form');
@@ -63,7 +63,11 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     address: fields.address.value,
     notes: fields.notes.value
   });
-  const money = amount => new Intl.NumberFormat('ar-EG').format(amount) + ' جنيه';
+  const english = () => document.documentElement.lang === 'en';
+  const copy = (ar, en) => english() ? en : ar;
+  const money = amount => english()
+    ? 'EGP ' + new Intl.NumberFormat('en-EG').format(amount)
+    : new Intl.NumberFormat('ar-EG').format(amount) + ' جنيه';
   let quoteId = null;
   let busy = false;
 
@@ -80,7 +84,8 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     const reference = document.createElement('bdi');
     reference.dir = 'ltr';
     reference.textContent = formatOrderReference(order.orderId);
-    status.replaceChildren('تم تسجيل طلبك. رقم الطلب: ', reference, ' · الإجمالي ' + money(order.totalEGP));
+    status.replaceChildren(copy('تم تسجيل طلبك. رقم الطلب: ', 'Order placed. Order number: '),
+      reference, copy(' · الإجمالي ', ' · Total ') + money(order.totalEGP));
     onOrder(cart);
   }
 
@@ -95,9 +100,10 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     } catch (error) {
       console.warn('ORKA checkout error:', error.code || error.name);
       onError(error);
-      status.textContent = error.code
-        ? 'تعذر إكمال العملية. راجع بياناتك وحاول مرة تانية بنفس السلة.'
-        : error.message || 'تعذر إكمال العملية. حاول تاني.';
+      status.textContent = copy(
+        'تعذر إكمال العملية. راجع بياناتك وحاول مرة تانية بنفس السلة.',
+        'We couldn’t complete this step. Review your details and try again with the same cart.'
+      );
     } finally {
       for (const field of fields) field.disabled = false;
       close.disabled = false;
@@ -118,22 +124,26 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     run(async () => {
       invalidate();
       const cart = readCart();
-      status.textContent = 'جاري حساب السعر والشحن…';
+      status.textContent = copy('جاري حساب السعر والشحن…', 'Calculating your total and delivery…');
       const quote = await flow.review(mode(), customer());
       if (quote.receipt) {
         receipt(quote.receipt, cart);
         return;
       }
       quoteId = quote.quoteId;
-      quoteAmount.textContent = 'المنتجات ' + money(quote.subtotalEGP) + ' · الشحن ' + money(quote.shippingEGP) + ' · الإجمالي ' + money(quote.totalEGP);
+      quoteAmount.textContent = [
+        copy('المنتجات ', 'Items ') + money(quote.subtotalEGP),
+        copy('الشحن ', 'Shipping ') + money(quote.shippingEGP),
+        copy('الإجمالي ', 'Total ') + money(quote.totalEGP)
+      ].join(' · ');
       quotePanel.hidden = false;
-      status.textContent = 'راجع الإجمالي قبل تأكيد الطلب.';
+      status.textContent = copy('راجع الإجمالي قبل تأكيد الطلب.', 'Review the total before confirming your order.');
     });
   });
   confirm.addEventListener('click', () => {
     run(async () => {
       const cart = readCart();
-      status.textContent = 'جاري تسجيل الطلب…';
+      status.textContent = copy('جاري تسجيل الطلب…', 'Placing your order…');
       const order = await flow.confirm(mode(), customer(), quoteId);
       receipt(order, cart);
     }, error => {
@@ -145,6 +155,7 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     open() {
       if (dialog.open) return;
       invalidate();
+      dialog.dir = english() ? 'ltr' : 'rtl';
       form.hidden = false;
       status.textContent = '';
       if (!fields.customer.value) fields.customer.value = auth.currentUser?.displayName || '';
