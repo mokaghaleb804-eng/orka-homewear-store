@@ -8,14 +8,15 @@
   "theme_color": "#10294A",
   "icons": [
     {
-      "src": "/orka-favicon.svg",
-      "type": "image/svg+xml",
-      "sizes": "any",
+      "src": "/orka-icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
       "purpose": "any"
     },
     {
-      "src": "/orka_logo_transparent.png",
+      "src": "/orka-icon-512.png",
       "type": "image/png",
+      "sizes": "512x512",
       "purpose": "any"
     }
   ]
