@@ -1375,8 +1375,9 @@ function renderOfferMoney(amount) {
 }
 
 function orkaProductSizes(product){
- if(product.comingSoon&&typeof window.openOrkaNativeCheckout==='function'){
-  return Object.keys(orkaLaunchPrices[String(product.id)]||{});
+ const launchPrices=orkaLaunchPrices[String(product.id)];
+ if(product.comingSoon&&launchPrices){
+  return Object.keys(launchPrices);
  }
  return product.comingSoon&&!product.pricingPending&&!product.sizes.length
   ?Object.keys(previewOffersByType[product.previewPriceGroup]):product.sizes;
