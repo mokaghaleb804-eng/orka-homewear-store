@@ -70,6 +70,19 @@ try {
     assert.equal(await page.locator('#detailSku bdi').innerText(),'ORK-K01-BL');
     assert.equal(await page.locator('#detailSku bdi').getAttribute('dir'),'ltr');
     assert.equal(await page.locator('#productModal [data-orka-chat]').innerText(),'Ask Jasmine');
+    if (mode === 'cart') {
+      const share = page.locator('#detailShare');
+      await share.getByText('Share this style',{exact:true}).click();
+      const facebook = new URL(await share.getByRole('link',{name:'Share on Facebook'}).getAttribute('href'));
+      const productUrl = 'https://www.orkahomewear.com/products/ork-k01-bl/';
+      assert.equal(facebook.origin,'https://www.facebook.com');
+      assert.equal(facebook.searchParams.get('u'),productUrl);
+      assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),productUrl);
+      await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+      await share.getByRole('button',{name:'Copy link'}).click();
+      await share.getByText('Product link copied.',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()),productUrl);
+    }
     await page.locator('#detailSize').selectOption('6');
     await page.locator('#detailFitGuide summary').click();
     const offeredSizes = await page.locator('#detailSize option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
