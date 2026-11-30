@@ -81,7 +81,7 @@ jobs:
               'admin role gate': "a.data().role!=='admin'",
               'local-only TEST records': 'localOnly:true',
               'local TEST storage': 'localStorage.setItem(key',
-              'TEST delivery guard': "if(isTestOrder(o))throw Error",
+              'TEST fulfillment guard': "!isTestOrder(order)&&action.previous.includes(order.status)",
               'TEST filter': "f==='test'&&isTestOrder(o)",
               'real counts exclude all TEST': "const realOrders=cloudOrders.filter(o=>!isTestOrder(o))",
               'auth reset': 'currentUser=user;clearMessage();cloudOrders=[];allOrders=[]',
@@ -157,7 +157,9 @@ jobs:
           app=Path('orka-orders.html').read_text(encoding='utf-8')
           assert "f==='test'&&isTestOrder(o)" in app
           assert "f==='pending'&&!isTestOrder(o)" in app
-          assert "f==='delivered'&&!isTestOrder(o)" in app
+          assert "['shipped','delivered'].includes(f)&&!isTestOrder(o)&&o.status===f" in app
+          assert "o?.preview===true||o?.synthetic===true" in app
+          assert "localTest&&TEST_STEPS.includes(o.status)" in app
           assert "f==='other'&&!isTestOrder(o)" in app
           print('PASS: TEST and real status filters remain separate')
           PY
