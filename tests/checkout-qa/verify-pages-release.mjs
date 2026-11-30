@@ -39,11 +39,33 @@ try {
     assert.equal(new URL(page.url()).origin, origin);
     assert.ok(response?.ok(), 'The production storefront is unavailable');
     await page.waitForFunction(() => typeof window.openOrkaNativeCheckout === 'function');
+    if (mode === 'cart') {
+      assert.equal(await page.locator('#orkaSizeGuide').getAttribute('open'),null);
+      assert.equal(await page.locator('.wa-float,.orka-backtop').count(),0);
+      assert.equal(await page.locator('#mojeeb-chat-widget').getAttribute('data-mode'),'headless');
+      await page.locator('#orkaLanguageToggle').click();
+      assert.match(await page.locator('#home h1').innerText(),/شتا دافي/);
+      const card = page.locator('#orka-product-107');
+      assert.equal(await card.locator('.orka-card-counter').getAttribute('dir'),'ltr');
+      assert.equal(await card.locator('.orka-card-counter').innerText(),'1/7');
+      await card.locator('.orka-card-next').click();
+      await card.getByText('2/7',{exact:true}).waitFor();
+      const category = page.locator('.sports-category-card').first();
+      const image = await category.locator('img').boundingBox();
+      const caption = await category.locator('.category-card-caption').boundingBox();
+      assert.ok(image && caption && caption.y >= image.y+image.height-1);
+      await page.locator('#orkaLanguageToggle').click();
+    }
     await page.locator('#orka-product-101 .details-btn').click();
     await page.waitForURL(/\/products\/ork-k01-bl\/?$/);
     await page.locator('#detailAdd').waitFor({state:'visible'});
     assert.match(await page.locator('h1#detailName').innerText(), /MILANO ITALIA/);
     assert.match(await page.locator('.detail-buy-info').innerText(), /EGP 80/);
+    assert.equal(await page.locator('#detailFitGuide').getAttribute('open'),null);
+    assert.equal(await page.locator('#detailViewers').isVisible(),false);
+    assert.equal(await page.locator('#detailSku bdi').innerText(),'ORK-K01-BL');
+    assert.equal(await page.locator('#detailSku bdi').getAttribute('dir'),'ltr');
+    assert.equal(await page.locator('#productModal [data-orka-chat]').innerText(),'Ask Jasmine');
     await page.locator('#detailSize').selectOption('6');
     await page.locator('#detailFitGuide summary').click();
     const offeredSizes = await page.locator('#detailSize option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
