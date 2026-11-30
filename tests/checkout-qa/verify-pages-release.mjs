@@ -46,7 +46,9 @@ try {
     assert.match(await page.locator('.detail-buy-info').innerText(), /EGP 80/);
     await page.locator('#detailSize').selectOption('6');
     await page.locator('#detailFitGuide summary').click();
-    assert.equal(await page.locator('#detailFitRows tbody tr').count(),5);
+    const offeredSizes = await page.locator('#detailSize option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+    assert.deepEqual(offeredSizes,['2','4','6','8','10']);
+    assert.deepEqual(await page.locator('#detailFitRows tbody th').allTextContents(),offeredSizes);
     assert.match(await page.locator('#detailFitRows tbody tr[data-selected-size]').innerText(), /50\D+67/);
     await page.locator('#detailAdd').click();
     assert.match(await page.locator('#cartSummary').innerText(), /Total including shipping/);
