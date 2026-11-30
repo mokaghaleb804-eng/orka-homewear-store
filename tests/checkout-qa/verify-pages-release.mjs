@@ -44,7 +44,11 @@ try {
       assert.equal(await page.locator('.wa-float,.orka-backtop').count(),0);
       assert.equal(await page.locator('#mojeeb-chat-widget').getAttribute('data-mode'),'headless');
       await page.locator('#orkaLanguageToggle').click();
-      assert.match(await page.locator('#home h1').innerText(),/شتا دافي/);
+      assert.equal(await page.locator('html').getAttribute('lang'),'ar');
+      assert.equal(await page.locator('#home').getAttribute('lang'),'en');
+      assert.match(await page.locator('#home h1').innerText(),/Warm winters,\s*and a story\s*in every home/);
+      assert.match(await page.locator('#home .signature-cta').innerText(),/EXPLORE THE COLLECTION/);
+      assert.match(await page.locator('.sports-editorial-categories h2').innerText(),/تسوّق حسب الفئة/);
       const card = page.locator('#orka-product-107');
       assert.equal(await card.locator('.orka-card-counter').getAttribute('dir'),'ltr');
       assert.equal(await card.locator('.orka-card-counter').innerText(),'1/7');
