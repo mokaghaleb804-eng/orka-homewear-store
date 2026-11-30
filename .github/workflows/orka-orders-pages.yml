@@ -1,17 +1,6 @@
 name: Deploy the separate ORKA Orders dashboard
 on:
   workflow_dispatch:
-  push:
-    branches: [integration/orka-launch-current]
-    paths:
-      - 'orka-orders.html'
-      - 'orka-orders.webmanifest'
-      - 'orka-orders-sw.js'
-      - 'orka-orders-icon.svg'
-      - 'checkout/order-reference.mjs'
-      - 'orders/**'
-      - 'scripts/build-orders-pages.py'
-      - '.github/workflows/orka-orders-pages.yml'
 permissions:
   contents: read
 concurrency:
@@ -19,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/orka-launch-current'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

@@ -1,6 +1,7 @@
 {
   "enabled": false,
   "shippingApproved": false,
+  "coveredGovernorates": [],
   "carrierEGPByGovernorate": {
     "القاهرة": 80,
     "الجيزة": 80,

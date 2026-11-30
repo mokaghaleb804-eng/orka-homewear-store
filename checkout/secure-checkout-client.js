@@ -2,6 +2,7 @@ import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/13.0
 import {getToken} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app-check.js';
 import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-functions.js';
 import {checkoutAttempt,saveAttempt} from './attempt-store.mjs';
+import {checkoutWorkerOrigin} from './release-config.mjs';
 
 async function requestCheckout(app,name,input,user,appCheck) {
   if(app.options.projectId==='demo-orka-checkout' && app.name==='orka-emulator-preview') {
@@ -13,7 +14,7 @@ async function requestCheckout(app,name,input,user,appCheck) {
   }
   const [idToken, attestation]=await Promise.all([user.getIdToken(),getToken(appCheck)]);
   const route=name==='quoteOrkaOrder'?'/checkout/quote':'/orders';
-  const response=await fetch('https://orka-checkout.ghalb-38.workers.dev'+route,{
+  const response=await fetch(checkoutWorkerOrigin+route,{
     method:'POST',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+idToken,'X-Firebase-AppCheck':attestation.token},
     body:JSON.stringify(input),
@@ -25,7 +26,9 @@ async function requestCheckout(app,name,input,user,appCheck) {
   if(!response.ok){
     const codes={400:'invalid-argument',401:'unauthenticated',403:'permission-denied',412:'failed-precondition',429:'resource-exhausted'};
     const error=Error('تعذر إكمال الطلب.');
-    if(codes[response.status] && (response.status!==412 || result.error==='QUOTE_EXPIRED_OR_CHANGED')) {
+    if(result?.error==='CHECKOUT_DISABLED') error.code='checkout-disabled';
+    if(result?.error==='QUOTE_REQUIRED') error.code='quote-review-required';
+    if(codes[response.status] && (response.status!==412 || result?.error==='QUOTE_EXPIRED_OR_CHANGED')) {
       error.code='functions/'+codes[response.status];
     }
     throw error;
@@ -72,7 +75,7 @@ export async function createOrkaCheckoutOrder(app,mode,customer,cart,acceptedQuo
     return receipt;
   } catch(error) {
     // Only a definite atomic rejection permits a fresh quote; unknown failures retain the key.
-    const noOrderWasCreated=error.code==='functions/failed-precondition' ||
+    const noOrderWasCreated=['functions/failed-precondition','quote-review-required'].includes(error.code) ||
       (app.options.projectId==='demo-orka-checkout' &&
        ['functions/invalid-argument','functions/resource-exhausted','functions/permission-denied','functions/unauthenticated'].includes(error.code));
     if(noOrderWasCreated) {

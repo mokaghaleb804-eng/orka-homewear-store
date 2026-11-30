@@ -50,11 +50,12 @@ export async function handleCustomerCheckout(request, env, {
   headers,
   quote,
   orderStore,
+  acceptingOrders = checkoutIsEnabled(env),
   authenticate = verifyCheckoutIdentity,
   now = Date.now
 }) {
   const json = (body, status=200) => Response.json(body, {headers,status});
-  if (!checkoutIsEnabled(env)) {
+  if (!acceptingOrders) {
     return json({error:'CHECKOUT_DISABLED'}, 503);
   }
   if (request.method !== 'POST') return json({error:'METHOD_NOT_ALLOWED'}, 405);

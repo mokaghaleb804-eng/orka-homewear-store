@@ -1,5 +1,5 @@
 import {initializeApp, getApps} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js';
-import {checkoutAppCheckAppId} from './release-config.mjs';
+import {checkoutAppCheckAppId, checkoutWorkerOrigin} from './release-config.mjs';
 import {getAuth} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app-check.js';
 import {quoteOrkaCheckoutOrder, createOrkaCheckoutOrder} from './secure-checkout-client.js';
@@ -53,7 +53,7 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
   const quoteAmount = dialog.querySelector('[data-amount]');
   const status = dialog.querySelector('[role="status"]');
   const fields = form.elements;
-  for (const name of governorates) fields.gov.add(new Option(name, name));
+  const review = form.querySelector('[type=submit]');
 
   const mode = () => auth.currentUser && !auth.currentUser.isAnonymous ? 'registered' : 'guest';
   const customer = () => ({
@@ -70,6 +70,38 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     : new Intl.NumberFormat('ar-EG').format(amount) + ' جنيه';
   let quoteId = null;
   let busy = false;
+  let available = false;
+  let availabilityRequest = 0;
+
+  async function checkAvailability() {
+    const request = ++availabilityRequest;
+    const selected = fields.gov.value;
+    fields.gov.options.length = 1;
+    available = false;
+    review.disabled = true;
+    status.textContent = copy('جاري التحقق من إتاحة الطلب…', 'Checking order availability…');
+    try {
+      const response = await fetch(checkoutWorkerOrigin + '/checkout/availability', {
+        credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(8000)
+      });
+      if (!response.ok) throw Error('AVAILABILITY_FAILED');
+      const result = await response.json();
+      if (request !== availabilityRequest || !dialog.open) return;
+      if (result.checkoutEnabled === true && Array.isArray(result.governorates)) {
+        for (const name of governorates.filter(name => result.governorates.includes(name))) {
+          fields.gov.add(new Option(name, name));
+        }
+      }
+      fields.gov.value = selected;
+      if (fields.gov.selectedIndex < 0) fields.gov.selectedIndex = 0;
+      available = fields.gov.options.length > 1;
+      review.disabled = !available;
+      status.textContent = available ? '' : copy('استقبال الطلبات متوقف مؤقتًا.', 'Ordering is temporarily paused.');
+    } catch {
+      if (request !== availabilityRequest || !dialog.open) return;
+      status.textContent = copy('تعذر التحقق من إتاحة الطلب. اقفل النافذة وافتحها تاني.', 'Couldn’t check order availability. Close this window and reopen it to retry.');
+    }
+  }
 
   function invalidate() {
     flow.invalidate();
@@ -89,8 +121,8 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
     onOrder(cart);
   }
 
-  async function run(action, onError = () => {}) {
-    if (busy) return;
+  async function run(action) {
+    if (busy || !available) return;
     busy = true;
     close.disabled = true;
     for (const field of fields) field.disabled = true;
@@ -99,13 +131,20 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
       await action();
     } catch (error) {
       console.warn('ORKA checkout error:', error.code || error.name);
-      onError(error);
-      status.textContent = copy(
+      if (error.code === 'checkout-disabled') {
+        available = false;
+        invalidate();
+        status.textContent = copy('استقبال الطلبات متوقف مؤقتًا.', 'Ordering is temporarily paused.');
+      } else if (['functions/failed-precondition','quote-review-required'].includes(error.code)) {
+        invalidate();
+        status.textContent = copy('راجع الإجمالي مرة تانية قبل التأكيد.', 'Review the total again before confirming.');
+      } else status.textContent = copy(
         'تعذر إكمال العملية. راجع بياناتك وحاول مرة تانية بنفس السلة.',
         'We couldn’t complete this step. Review your details and try again with the same cart.'
       );
     } finally {
       for (const field of fields) field.disabled = false;
+      review.disabled = !available;
       close.disabled = false;
       busy = false;
     }
@@ -117,7 +156,7 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
   });
   form.addEventListener('input', () => {
     invalidate();
-    status.textContent = '';
+    if (available) status.textContent = '';
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -146,8 +185,6 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
       status.textContent = copy('جاري تسجيل الطلب…', 'Placing your order…');
       const order = await flow.confirm(mode(), customer(), quoteId);
       receipt(order, cart);
-    }, error => {
-      if (error.code === 'functions/failed-precondition') invalidate();
     });
   });
 
@@ -160,6 +197,7 @@ export function createCheckoutDialog({app, siteKey, governorates, readCart, onOr
       status.textContent = '';
       if (!fields.customer.value) fields.customer.value = auth.currentUser?.displayName || '';
       dialog.showModal();
+      void checkAvailability();
     }
   };
 }

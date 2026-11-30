@@ -1,148 +1,27 @@
-name: ORKA Worker staging
+name: ORKA Worker and storefront validation
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [integration/orka-launch-current]
-    paths:
-      - 'cloudflare/**'
-      - 'config/catalog-launch-draft.json'
-      - 'config/shipping-launch-draft.json'
-      - '.github/workflows/orka-worker-staging.yml'
-concurrency:
-  group: orka-worker-staging
-  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/integration/orka-launch-current'
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install Worker dependencies
-        run: npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
-      - name: Test Worker checkout and duplicate prevention
-        run: node --test cloudflare/*.test.mjs
-      - name: Check whether the production Worker is active
-        id: checkout-status
+      - name: Verify Worker, catalog and storefront builds
         run: |
-          set -euo pipefail
-          status=$(curl --fail --retry 3 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -r '.checkoutEnabled | select(type=="boolean")')
-          test "$status" = true || test "$status" = false
-          printf 'live=%s\n' "$status" >> "$GITHUB_OUTPUT"
-      - name: Deploy disabled checkout Worker
-        if: steps.checkout-status.outputs.live == 'false'
-        working-directory: cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          npx --yes wrangler@4 deploy --config wrangler.toml
-      - name: Provision checkout quote signing key when absent
-        if: steps.checkout-status.outputs.live == 'false'
-        working-directory: cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          npx --yes wrangler@4 secret list --config wrangler.toml --format json > "$RUNNER_TEMP/orka-worker-secrets.json"
-          jq -e 'type == "array"' "$RUNNER_TEMP/orka-worker-secrets.json" > /dev/null
-          if ! jq -e 'any(.[]; .name == "CHECKOUT_QUOTE_SECRET")' "$RUNNER_TEMP/orka-worker-secrets.json" > /dev/null; then
-            openssl rand -hex 32 | npx --yes wrangler@4 secret put CHECKOUT_QUOTE_SECRET --config wrangler.toml
-          fi
-      - name: Verify checkout stays disabled
-        if: steps.checkout-status.outputs.live == 'false'
-        run: |
-          curl --fail --retry 5 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -e '.checkoutEnabled == false'
-      - name: Verify Firebase connectivity and quote preview
-        if: steps.checkout-status.outputs.live == 'false'
-        run: |
-          set -euo pipefail
-          base=https://orka-checkout.ghalb-38.workers.dev
-          curl --fail --retry 5 --retry-all-errors "$base/health/firebase" | jq -e '.firebaseConnected == true and .checkoutEnabled == false'
-          origin=https://orka-homewear-store-47h.pages.dev
-          curl --fail --silent --show-error --dump-header - --output /dev/null -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$base/preview/quote" | tr -d '\r' | grep -ix "access-control-allow-origin: $origin"
-          curl --fail -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"101","size":"6","qty":1,"price":1},{"productId":"108","size":"8","qty":1}]}' "$base/preview/quote" | jq -e '.subtotalEGP == 1155 and .shippingEGP == 80 and .totalEGP == 1235 and .checkoutEnabled == false'
-          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"gov":"الجيزة","items":[{"productId":"111","size":"2","qty":1}]}' "$base/preview/quote")
-          test "$status" = 400
-          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/orders")
-          test "$status" = 503
-          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$base/checkout/quote")
-          test "$status" = 503
-      - name: Stage the browser checkout diagnostic
-        if: steps.checkout-status.outputs.live == 'false'
-        id: pages-preview
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            printf '%s\n' "Pages preview requires the CLOUDFLARE_PAGES_API_TOKEN repository secret." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          CLOUD_FLARE_PAGES_BEARER=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')
-          if [ -z "$CLOUD_FLARE_PAGES_BEARER" ]; then
-            printf '%s\n' 'Pages credential is empty after trimming whitespace.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          printf '::add-mask::%s\n' "$CLOUD_FLARE_PAGES_BEARER"
-          export CLOUDFLARE_API_TOKEN="$CLOUD_FLARE_PAGES_BEARER"
-          project=orka-homewear-store
-          preview_branch=checkout-qa
-          project_url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$project"
-          result="$RUNNER_TEMP/orka-pages-project.json"
-          http_status=$(curl -sS -o "$result" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$project_url")
-          if [ "$http_status" != 200 ]; then
-            printf 'Pages API error codes: %s\n' "$(jq -c '[.errors[]?.code]' "$result")"
-            for verify_path in user/tokens/verify "accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify"; do
-              verification="$RUNNER_TEMP/orka-token-verification.json"
-              verify_http=$(curl -sS -o "$verification" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$verify_path")
-              jq -c --arg http "$verify_http" '{http:$http, active:(.result.status=="active"), errors:[.errors[]?.code]}' "$verification"
-            done
-            printf '%s\n' "::warning::The Cloudflare token could not inspect the Pages project (HTTP $http_status); the live store was not modified."
-            printf '%s\n' "Pages preview was not deployed (Cloudflare HTTP $http_status)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          production_branch=$(jq -er '.result.production_branch | select(type=="string" and length>0)' "$result")
-          test "$production_branch" != "$preview_branch"
-          preview_dir="$RUNNER_TEMP/orka-checkout-qa"
-          mkdir -p "$preview_dir"
-          cp tests/checkout-qa/index.html tests/checkout-qa/main.mjs checkout/release-config.mjs "$preview_dir/"
-          npx --yes wrangler@4 pages deploy "$preview_dir" --project-name "$project" --branch "$preview_branch"
-          printf '%s\n' 'url=https://checkout-qa.orka-homewear-store-47h.pages.dev/' >> "$GITHUB_OUTPUT"
-      - name: Verify a synthetic checkout in Chromium
-        if: steps.pages-preview.outputs.url != ''
-        env:
-          ORKA_CHECKOUT_PREVIEW_URL: ${{ steps.pages-preview.outputs.url }}
-        run: |
-          set -euo pipefail
-          preview_tools="$RUNNER_TEMP/orka-browser-test"
-          npm install --prefix "$preview_tools" --no-audit --no-fund playwright@1
-          "$preview_tools/node_modules/.bin/playwright" install --with-deps chromium
-          export ORKA_BROWSER_TOOLS="$preview_tools"
-          node --input-type=module <<'JS'
-          import {pathToFileURL} from 'node:url';
-          const moduleUrl = pathToFileURL(process.env.ORKA_BROWSER_TOOLS+'/node_modules/playwright/index.mjs');
-          const {chromium} = await import(moduleUrl.href);
-          const browser = await chromium.launch();
-          try {
-            const page = await browser.newPage();
-            const response = await page.goto(process.env.ORKA_CHECKOUT_PREVIEW_URL, {waitUntil:'domcontentloaded'});
-            if (!response?.ok()) throw Error('Pages preview HTTP '+response?.status());
-            await page.getByRole('button',{name:'تشغيل الاختبار'}).click();
-            const result = page.locator('#result');
-            await page.waitForFunction(() => /^(نجح|تعذّر)/.test(document.getElementById('result').textContent), undefined, {timeout:45000});
-            const message = await result.textContent();
-            console.log(message);
-            if (!message?.startsWith('نجح')) throw Error('Browser checkout diagnostic did not pass.');
-          } finally {
-            await browser.close();
-          }
-          JS
+          npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+          node --test cloudflare/*.test.mjs tests/storefront-cleanup.test.cjs tests/launch-storefront-sizes.test.mjs
+          node scripts/checkout-security-static.cjs
+          node scripts/checkout-preview-smoke.cjs
+          node scripts/validate-launch-catalog.cjs --validate-draft
+          python3 scripts/build-pages-release.py "$RUNNER_TEMP/orka-pages"
+          python3 scripts/build-orders-pages.py "$RUNNER_TEMP/orka-orders"

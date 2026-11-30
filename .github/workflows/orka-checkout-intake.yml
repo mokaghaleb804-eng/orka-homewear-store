@@ -1,0 +1,71 @@
+name: Change ORKA production checkout intake
+on:
+  workflow_dispatch:
+    inputs:
+      intake:
+        description: Pause orders or launch with an approved catalog and carrier coverage
+        type: choice
+        default: pause
+        options: [pause, launch]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: orka-worker-staging
+  cancel-in-progress: false
+jobs:
+  change-intake:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/orka-launch-current'
+    environment: orka-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate this Worker build
+        run: |
+          npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+          node --test cloudflare/*.test.mjs
+      - name: Require business approvals to launch
+        if: inputs.intake == 'launch'
+        run: node scripts/validate-launch-catalog.cjs
+      - name: Deploy Worker and check customer intake
+        working-directory: cloudflare
+        env:
+          ORKA_INTAKE: ${{ inputs.intake }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          expected=false
+          expected_response=503
+          if [ "$ORKA_INTAKE" = launch ]; then
+            expected=true
+            expected_response=401
+          fi
+          set_intake() {
+            npx --yes wrangler@4 deploy --config wrangler.toml --keep-vars --var "CHECKOUT_LIVE_ENABLED:$1"
+          }
+          pause_on_failure() {
+            local result=$?
+            if [ "$result" -ne 0 ] && [ "$expected" = true ]; then
+              set_intake false || printf '%s\n' '::error::Could not restore paused intake. Check Cloudflare immediately.'
+            fi
+          }
+          trap pause_on_failure EXIT
+          set_intake "$expected"
+          base=https://orka-checkout.ghalb-38.workers.dev
+          origin=https://www.orkahomewear.com
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS --max-time 12 "$base/health/firebase" | jq -e --argjson expected "$expected" '.firebaseConnected == true and .checkoutEnabled == $expected'; then
+              break
+            fi
+            test "$attempt" -lt 5
+            sleep 4
+          done
+          for path in /checkout/quote /orders; do
+            status=$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$base$path")
+            test "$status" = "$expected_response"
+          done

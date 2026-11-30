@@ -1,11 +1,6 @@
 name: Deploy ORKA order fulfillment updates
 on:
   workflow_dispatch:
-  push:
-    branches: [integration/orka-launch-current]
-    paths:
-      - 'cloudflare/order-shipment.mjs'
-      - '.github/workflows/orka-shipment-worker.yml'
 permissions:
   contents: read
 concurrency:
@@ -13,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/orka-launch-current'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -34,6 +29,7 @@ jobs:
           base=https://orka-checkout.ghalb-38.workers.dev
           live=$(curl -fsS --retry 3 --max-time 15 "$base/health/firebase" | jq -er 'select(.firebaseConnected == true) | .checkoutEnabled | tostring')
           test "$live" = true || test "$live" = false
+          if [ "$live" = true ]; then node ../scripts/validate-launch-catalog.cjs; fi
           npx --yes wrangler@4 deploy --config wrangler.toml --keep-vars --var "CHECKOUT_LIVE_ENABLED:$live"
           curl -fsS --retry 5 --retry-all-errors --max-time 15 "$base/health/firebase" | jq -e --arg live "$live" '.firebaseConnected == true and (.checkoutEnabled | tostring) == $live'
           for action in ship deliver; do

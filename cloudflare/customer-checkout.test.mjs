@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handleCustomerCheckout} from './customer-checkout.mjs';
-import worker from './worker.js';
+import worker, {createCheckoutWorker} from './worker.js';
+import launchDraft from '../config/catalog-launch-draft.json' with {type:'json'};
+import shippingDraft from '../config/shipping-launch-draft.json' with {type:'json'};
 
 const origin = 'https://orka-homewear-store-47h.pages.dev';
 const root = 'https://firestore.test/documents';
@@ -96,4 +98,42 @@ test('deployed entry points remain guarded and accept the Pages origin only for 
   assert.match(preflight.headers.get('Access-Control-Allow-Headers'),/X-Firebase-AppCheck/);
   const blocked=await worker.fetch(new Request(url,{method:'OPTIONS',headers:{Origin:origin+'.example'}}),{});
   assert.equal(blocked.status,403);
+});
+
+test('a live flag alone cannot open customer checkout with draft launch data',async()=>{
+  const {env}=fixture();
+  const worker=createCheckoutWorker({
+    launch:{...launchDraft,catalogApproved:false},
+    shipping:{...shippingDraft,shippingApproved:false,coveredGovernorates:[]}
+  });
+  const response=await worker.fetch(new Request('https://worker.test/checkout/availability',{
+    headers:{Origin:origin}
+  }),env);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin);
+  assert.deepEqual(await response.json(),{checkoutEnabled:false,governorates:[]});
+  const health=await worker.fetch(new Request('https://worker.test/health'),env);
+  assert.equal((await health.json()).checkoutEnabled,false);
+  for(const path of ['/checkout/quote','/orders']){
+    const request=new Request('https://worker.test'+path,{method:'POST',headers:{Origin:origin}});
+    assert.equal((await worker.fetch(request,env)).status,503);
+  }
+  const preview=await worker.fetch(new Request('https://worker.test/preview/quote',{
+    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify(orderInput)
+  }),env);
+  const quote=await preview.json();
+  assert.equal(quote.totalEGP,600);
+  assert.equal(quote.checkoutEnabled,false);
+});
+
+test('availability advertises only explicitly covered governorates for an approved launch',async()=>{
+  const {env}=fixture();
+  const worker=createCheckoutWorker({
+    launch:{catalogApproved:true,catalog:{101:{...launchDraft.catalog[101],active:true,maxPerOrder:10}}},
+    shipping:{...shippingDraft,shippingApproved:true,coveredGovernorates:['الجيزة','غير معروفة']}
+  });
+  const response=await worker.fetch(new Request('https://worker.test/checkout/availability',{
+    headers:{Origin:origin}
+  }),env);
+  assert.deepEqual(await response.json(),{checkoutEnabled:true,governorates:['الجيزة']});
 });

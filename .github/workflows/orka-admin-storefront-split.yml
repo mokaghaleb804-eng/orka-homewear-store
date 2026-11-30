@@ -1,13 +1,6 @@
 name: Publish the storefront and admin separation
 on:
   workflow_dispatch:
-  push:
-    branches: [integration/orka-launch-current]
-    paths:
-      - '.github/workflows/orka-admin-storefront-split.yml'
-      - 'checkout/storefront-checkout-form.mjs'
-      - 'tests/checkout-qa/verify-pages-release.mjs'
-      - 'scripts/publish-pages-release.sh'
 permissions:
   contents: read
 concurrency:
@@ -15,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/orka-launch-current'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -40,4 +33,4 @@ jobs:
           ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           ORKA_BROWSER_TOOLS: ${{ runner.temp }}/orka-browser-test
-        run: bash scripts/publish-pages-release.sh --pages-only
+        run: bash scripts/publish-pages-release.sh

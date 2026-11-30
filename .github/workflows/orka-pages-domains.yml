@@ -1,10 +1,6 @@
 name: Prepare ORKA's custom domain in Cloudflare Pages
 on:
   workflow_dispatch:
-  push:
-    branches: [integration/orka-launch-current]
-    paths:
-      - '.github/workflows/orka-pages-domains.yml'
 permissions:
   contents: read
 concurrency:
@@ -12,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/integration/orka-launch-current'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/orka-launch-current'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

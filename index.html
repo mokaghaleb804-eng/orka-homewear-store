@@ -1749,7 +1749,6 @@ async function finishOrkaSocialLogin(user){
    const updates={};
    if(!profile.displayName&&user.displayName)updates.displayName=String(user.displayName).slice(0,80);
    if(!profile.email&&user.email)updates.email=user.email;
-   if(!Number.isInteger(profile.points))updates.points=0;
    if(Object.keys(updates).length)await updateDoc(profileRef,updates);
   }
  } catch(profileErr) {

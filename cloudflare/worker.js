@@ -3,17 +3,22 @@ import {verifyAdminIdentity, verifyCheckoutIdentity} from './checkout-auth.mjs';
 import {checkoutIsEnabled, handleCustomerCheckout, readCheckoutBody} from './customer-checkout.mjs';
 import {persistStagingOrder} from "./order-storage.mjs";
 import {buildOrderDraft} from "./order-draft.mjs";
-import launch from "../config/catalog-launch-draft.json" with {type:"json"};
-import shipping from "../config/shipping-launch-draft.json" with {type:"json"};
-function previewQuote(body) {
-  if (!body || !Array.isArray(body.items) || body.items.length<1 || body.items.length>20 || typeof body.gov!=="string" || !Object.hasOwn(shipping.carrierEGPByGovernorate,body.gov)) throw Error("INVALID_CART");
+import launchDraft from "../config/catalog-launch-draft.json" with {type:"json"};
+import shippingDraft from "../config/shipping-launch-draft.json" with {type:"json"};
+
+function priceCart(body,{catalog,fees,live=false}) {
+  if (!body || !Array.isArray(body.items) || body.items.length<1 || body.items.length>20 || typeof body.gov!=="string" || !Object.hasOwn(fees,body.gov)) throw Error("INVALID_CART");
   let subtotal=0,totalQty=0;
   const seen=new Set();
+  const quantitiesByProduct=new Map();
   const items=body.items.map(item=>{
     if(!item || typeof item.productId!=="string" || typeof item.size!=="string" || !Number.isSafeInteger(item.qty) || item.qty<1 || item.qty>10) throw Error("INVALID_ITEM");
-    if(!Object.hasOwn(launch.catalog,item.productId)) throw Error("INVALID_PRODUCT");
-    const p=launch.catalog[item.productId], k=item.productId+":"+item.size;
-    if(seen.has(k)||!p.sizes.includes(item.size)) throw Error("INVALID_VARIANT");
+    if(!Object.hasOwn(catalog,item.productId)) throw Error("INVALID_PRODUCT");
+    const p=catalog[item.productId], k=item.productId+":"+item.size;
+    if(seen.has(k)||!p.sizes.includes(item.size)||(live&&p.active!==true)) throw Error("INVALID_VARIANT");
+    const productQty=(quantitiesByProduct.get(item.productId)||0)+item.qty;
+    if(live&&(!Number.isInteger(p.maxPerOrder)||productQty>p.maxPerOrder)) throw Error("INVALID_QUANTITY");
+    quantitiesByProduct.set(item.productId,productQty);
     seen.add(k);
     const unitPriceEGP=p.priceEGPBySize[item.size];
     if(!Number.isSafeInteger(unitPriceEGP)||unitPriceEGP<=0) throw Error("INVALID_PRICE");
@@ -21,7 +26,7 @@ function previewQuote(body) {
     return {productId:item.productId,name:p.name,size:item.size,qty:item.qty,unitPriceEGP};
   });
   if(totalQty>30) throw Error("INVALID_QUANTITY");
-  const shippingEGP=shipping.carrierEGPByGovernorate[body.gov];
+  const shippingEGP=fees[body.gov];
   return {preview:true,checkoutEnabled:false,items,subtotalEGP:subtotal,shippingEGP,totalEGP:subtotal+shippingEGP,paymentMethod:"COD"};
 }
 const fulfillmentRoutes = new Map([
@@ -70,9 +75,19 @@ async function probe(env) {
     return response.ok;
   } catch { return false; }
 }
-export default {
-  async fetch(request,env) {
+export function createCheckoutWorker({launch=launchDraft,shipping=shippingDraft}={}) {
+  const {catalog}=launch;
+  const fees=shipping.carrierEGPByGovernorate;
+  const previewQuote=body=>priceCart(body,{catalog,fees});
+  const coveredGovernorates=shipping.coveredGovernorates.filter(gov =>
+    Object.hasOwn(fees,gov) && Number.isSafeInteger(fees[gov]) && fees[gov]>0
+  );
+  const releaseApproved=launch.catalogApproved===true && shipping.shippingApproved===true &&
+    coveredGovernorates.length>0 && Object.values(catalog).some(product=>product.active===true);
+  return {fetch:async(request,env)=>{
+
     const url = new URL(request.url);
+    const acceptingOrders = releaseApproved && checkoutIsEnabled(env);
     const headers = {"Cache-Control":"no-store"};
     const nextStatus = fulfillmentRoutes.get(url.pathname);
     if (nextStatus) {
@@ -82,13 +97,13 @@ export default {
         getToken: () => getAccessToken(env)
       });
     }
-    if(request.method === "GET" && url.pathname === "/health") return Response.json({service:"orka-checkout",checkoutEnabled:checkoutIsEnabled(env)},{headers});
+    if(request.method === "GET" && url.pathname === "/health") return Response.json({service:"orka-checkout",checkoutEnabled:acceptingOrders},{headers});
     if(request.method === "GET" && url.pathname === "/health/firebase") {
       if(!cached || Date.now()-cached.time>60000) {
         if(!pending) pending = probe(env).then(ok=>{cached={ok,time:Date.now()};return ok;}).finally(()=>{pending=null;});
         await pending;
       }
-      return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:checkoutIsEnabled(env)},{status:cached.ok?200:503,headers});
+      return Response.json({service:"orka-checkout",firebaseConnected:cached.ok,checkoutEnabled:acceptingOrders},{status:cached.ok?200:503,headers});
     }
     if(request.method==="POST" && url.pathname==="/internal/staging-order-status") {
       if(!env.CHECKOUT_TEST_TOKEN || request.headers.get("Authorization")!=="Bearer "+env.CHECKOUT_TEST_TOKEN) return Response.json({error:"NOT_FOUND"},{status:404,headers});
@@ -176,23 +191,32 @@ export default {
     }
     const quotePreview = url.pathname === "/preview/quote";
     const customerCheckout = url.pathname === "/checkout/quote" || url.pathname === "/orders";
-    if(quotePreview || customerCheckout) {
+    const availability = url.pathname === "/checkout/availability";
+    if(quotePreview || customerCheckout || availability) {
       const origin=request.headers.get("Origin");
       const allowed=[
         "https://orkahomewear.com",
         "https://www.orkahomewear.com",
         "https://orka-homewear-store-47h.pages.dev"
       ];
-      if((origin && !allowed.includes(origin)) || (customerCheckout && !origin && checkoutIsEnabled(env))) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
-      if(origin) Object.assign(headers,{"Access-Control-Allow-Origin":origin,"Vary":"Origin","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":customerCheckout?"Content-Type, Authorization, X-Firebase-AppCheck":"Content-Type"});
+      if((origin && !allowed.includes(origin)) || (customerCheckout && !origin && acceptingOrders)) return Response.json({error:"ORIGIN_DENIED"},{status:403,headers});
+      if(origin) Object.assign(headers,{"Access-Control-Allow-Origin":origin,"Vary":"Origin","Access-Control-Allow-Methods":availability?"GET, OPTIONS":"POST, OPTIONS","Access-Control-Allow-Headers":customerCheckout?"Content-Type, Authorization, X-Firebase-AppCheck":"Content-Type"});
       if(request.method==="OPTIONS") return new Response(null,{status:204,headers});
+    }
+    if(availability) {
+      if(request.method!=="GET") return Response.json({error:"METHOD_NOT_ALLOWED"},{status:405,headers});
+      return Response.json({checkoutEnabled:acceptingOrders,governorates:acceptingOrders?coveredGovernorates:[]},{headers});
     }
     if(customerCheckout) {
       return handleCustomerCheckout(request, env, {
         headers,
-        quote:previewQuote,
+        acceptingOrders,
+        quote(body){
+          if(!coveredGovernorates.includes(body.gov)) throw Error("SHIPPING_UNAVAILABLE");
+          return priceCart(body,{catalog,fees,live:true});
+        },
         orderStore:async()=>({
-          root:"https://firestore.googleapis.com/v1/projects/"+project+"/databases/(default)/documents",
+          root:firestoreRoot,
           token:await getAccessToken(env)
         })
       });
@@ -203,5 +227,7 @@ export default {
       } catch {return Response.json({error:"INVALID_PREVIEW_CART"},{status:400,headers});}
     }
     return Response.json({error:"CHECKOUT_DISABLED"},{status:503,headers});
-  }
-};
+  }};
+}
+
+export default createCheckoutWorker();

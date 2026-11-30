@@ -6,6 +6,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function registered() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
     function isAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
@@ -24,59 +28,44 @@ service cloud.firestore {
     match /customers/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
 
-      allow create: if signedIn()
+      allow create: if registered()
         && request.auth.uid == uid
         && request.resource.data.keys().hasAll(['displayName', 'phoneNumber', 'createdAt'])
         && request.resource.data.keys().hasOnly([
-          'displayName', 'phoneNumber', 'points', 'createdAt',
+          'displayName', 'phoneNumber', 'email', 'points', 'rewardCredit', 'lifetimeSpend', 'createdAt',
           'shippingGov', 'shippingAddress'
         ])
         && validName(request.resource.data.displayName)
-        && request.resource.data.phoneNumber == request.auth.token.phone_number
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.size() <= 30
+        && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 254))
+        && (!('rewardCredit' in request.resource.data) || (request.resource.data.rewardCredit is number && request.resource.data.rewardCredit == 0))
+        && (!('lifetimeSpend' in request.resource.data) || (request.resource.data.lifetimeSpend is number && request.resource.data.lifetimeSpend == 0))
         && request.resource.data.createdAt == request.time
         && (!('points' in request.resource.data) || (request.resource.data.points is int && request.resource.data.points == 0))
-        && (!('shippingGov' in request.resource.data) || request.resource.data.shippingGov is string)
-        && (!('shippingAddress' in request.resource.data) || request.resource.data.shippingAddress is string);
+        && (!('shippingGov' in request.resource.data) || (request.resource.data.shippingGov is string && request.resource.data.shippingGov.size() <= 60))
+        && (!('shippingAddress' in request.resource.data) || (request.resource.data.shippingAddress is string && request.resource.data.shippingAddress.size() <= 500));
 
-      allow update: if (
-        signedIn()
+      allow update: if registered()
         && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'shippingGov', 'shippingAddress'
+          'displayName', 'email', 'phoneNumber', 'shippingGov', 'shippingAddress'
         ])
         && (!('displayName' in request.resource.data) || validName(request.resource.data.displayName))
-        && (!('shippingGov' in request.resource.data) || request.resource.data.shippingGov is string)
-        && (!('shippingAddress' in request.resource.data) || request.resource.data.shippingAddress is string)
-        && (!('shippingGov' in request.resource.data) || request.resource.data.shippingGov.size() <= 60)
-        && (!('shippingAddress' in request.resource.data) || request.resource.data.shippingAddress.size() <= 500)
-      ) || (
-        isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points'])
-        && request.resource.data.points is int
-        && request.resource.data.points >= 0
-      );
+        && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 254))
+        && (!('phoneNumber' in request.resource.data) || (request.resource.data.phoneNumber is string && request.resource.data.phoneNumber.size() <= 30))
+        && (!('shippingGov' in request.resource.data) || (request.resource.data.shippingGov is string && request.resource.data.shippingGov.size() <= 60))
+        && (!('shippingAddress' in request.resource.data) || (request.resource.data.shippingAddress is string && request.resource.data.shippingAddress.size() <= 500));
 
       allow delete: if false;
     }
 
     match /orders/{orderId} {
-      // Checkout remains disabled until trusted server-side validation is released.
-      allow create: if false;
-
+      // The Worker owns order creation and fulfillment.
       allow read: if isAdmin()
-        || (signedIn() && resource.data.uid == request.auth.uid);
+        || (registered() && resource.data.uid == request.auth.uid);
 
-      allow update: if isAdmin()
-        && resource.data.status == 'pending'
-        && resource.data.get('pointsAwarded', false) == false
-        && request.resource.data.status == 'delivered'
-        && request.resource.data.pointsAwarded == true
-        && request.resource.data.pointsAwardedAt == request.time
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'pointsAwarded', 'pointsAwardedAt'
-        ]);
-
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /{document=**} {

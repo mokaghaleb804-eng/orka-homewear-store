@@ -6,3 +6,5 @@ export const checkoutLiveOrigins = Object.freeze([
   'https://orkahomewear.com',
   'https://www.orkahomewear.com'
 ]);
+
+export const checkoutWorkerOrigin = 'https://orka-checkout.ghalb-38.workers.dev';
