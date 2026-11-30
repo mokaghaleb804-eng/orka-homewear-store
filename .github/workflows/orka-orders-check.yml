@@ -81,7 +81,7 @@ jobs:
               'admin role gate': "a.data().role!=='admin'",
               'local-only TEST records': 'localOnly:true',
               'local TEST storage': 'localStorage.setItem(key',
-              'TEST delivery guard': "if(isTestOrder(o))throw Error",
+              'TEST fulfillment guard': "!isTestOrder(order)&&action.previous.includes(order.status)",
               'TEST filter': "f==='test'&&isTestOrder(o)",
               'real counts exclude all TEST': "const realOrders=cloudOrders.filter(o=>!isTestOrder(o))",
               'auth reset': 'currentUser=user;clearMessage();cloudOrders=[];allOrders=[]',
@@ -92,28 +92,16 @@ jobs:
               print('PASS: ' + name)
           PY
 
-      - name: Verify checkout stays disabled and guest points are blocked
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          site=Path('index.html').read_text(encoding='utf-8')
-          app=Path('orka-orders.html').read_text(encoding='utf-8')
-          assert ('نسخة تجريبية فقط — إرسال الطلبات الحقيقية معطّل.' in site or ('const ORKA_TEST_PRICES = true;' in site and "if(ORKA_TEST_PRICES){toast('الأسعار تجريبية فقط؛ لن يتم إرسال طلب حقيقي.');return}" in site)), 'Checkout safety gate missing'
-          assert "o.status==='pending'&&!o.uid?" in app, 'Guest points action not disabled'
-          assert "if(typeof o.uid!=='string'||!o.uid)throw Error" in app, 'Missing guest transaction guard'
-          assert 'cloudOrders=[];updateVisibleOrders();' in app, 'Missing safe Firebase error fallback'
-          print('PASS: production checkout disabled, guest loyalty blocked, local simulator fallback')
-          PY
-
-      - name: Enforce preview read-only delivery gate
+      - name: Verify fulfillment does not grant points
         run: |
           python - <<'PY'
           from pathlib import Path
           app=Path('orka-orders.html').read_text(encoding='utf-8')
-          assert 'const ENABLE_LIVE_DELIVERY=false;' in app, 'Live delivery must be disabled in preview'
-          assert "o.status==='pending'&&!ENABLE_LIVE_DELIVERY?" in app, 'Pending orders must hide live delivery action'
-          assert 'async function deliver(id,button){if(!ENABLE_LIVE_DELIVERY)' in app, 'Delivery handler must reject live writes'
-          print('PASS: preview live delivery and loyalty mutations gated off')
+          assert "deliver: {status:'delivered', previous:['shipped']" in app
+          assert "ship: {status:'shipped'" in app
+          assert 'runTransaction' not in app
+          assert 'cloudOrders=[];updateVisibleOrders();' in app
+          print('PASS: fulfillment uses the order service; local simulator fallback remains')
           PY
 
       - name: Verify stale auth responses cannot show orders
@@ -169,7 +157,9 @@ jobs:
           app=Path('orka-orders.html').read_text(encoding='utf-8')
           assert "f==='test'&&isTestOrder(o)" in app
           assert "f==='pending'&&!isTestOrder(o)" in app
-          assert "f==='delivered'&&!isTestOrder(o)" in app
+          assert "['shipped','delivered'].includes(f)&&!isTestOrder(o)&&o.status===f" in app
+          assert "o?.preview===true||o?.synthetic===true" in app
+          assert "localTest&&TEST_STEPS.includes(o.status)" in app
           assert "f==='other'&&!isTestOrder(o)" in app
           print('PASS: TEST and real status filters remain separate')
           PY

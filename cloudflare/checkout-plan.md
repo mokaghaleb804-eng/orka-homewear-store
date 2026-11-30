@@ -1,0 +1,12 @@
+# ORKA checkout release
+
+Cloudflare Pages serves the store. The checkout Worker verifies Firebase Auth and App Check, calculates a five-minute COD quote, and creates a Firestore order. The separate admin site reads orders and changes fulfillment status through the Worker. Customer order creation, fulfillment and loyalty fields are protected against direct browser writes by the Firebase rules candidate.
+
+## Before publishing
+
+1. Run the Worker and storefront validation and Firebase emulator jobs on the release commit. Build both Pages applications.
+2. Review the deployed Firestore and Realtime Database rules and the Worker's service-account permissions. Test the Firestore candidate against existing customer records and order ownership queries before publishing rules. Verify App Check and Google and anonymous Auth on the intended domains.
+3. Record catalog approval in `config/catalog-launch-draft.json`. Mark approved SKUs active and give each active SKU an approved total quantity cap across sizes. Record covered governorates and shipping approval in `config/shipping-launch-draft.json`. The Worker offers only covered governorates and the configured customer fee is EGP 80. Preparation takes 3–5 days before carrier transit.
+4. On a staging deployment with separate storage, place guest and Google COD orders on Android Chrome and iPhone Safari. Confirm the expected amount, repeat one submission after a network interruption and check the same reference in the admin dashboard. Mark the order shipped and delivered and verify there is no loyalty adjustment.
+5. For production, use **Change ORKA production checkout intake** with **pause**. Verify that health reports paused and that order endpoints return HTTP 503. Deploy Pages and the dashboard through their manual workflows, then check the two sites. Configure the `orka-production` environment with the release reviewers before using **launch**.
+6. Launch only after those checks are signed off. Ensure `CHECKOUT_QUOTE_SECRET` has at least 32 bytes of entropy and Firebase credentials are configured in Worker secrets. The launch workflow checks catalog and shipping approval, then verifies health and that unauthenticated customer writes are rejected. Monitor the first orders and rerun **pause** if totals, duplication or admin visibility fail. The Pages workflow retains the prior deployment for automatic rollback if its browser check fails.

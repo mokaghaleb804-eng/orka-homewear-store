@@ -1,0 +1,47 @@
+name: Publish the ORKA storefront
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: orka-worker-staging
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/orka-launch-current'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify the storefront
+        run: |
+          set -euo pipefail
+          python3 scripts/build-pages-release.py "$RUNNER_TEMP/orka-pages"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {checkoutLiveOrigins} from './checkout/release-config.mjs';
+          assert.ok(checkoutLiveOrigins.includes('https://orka-homewear-store-47h.pages.dev'));
+          assert.ok(checkoutLiveOrigins.includes('https://orkahomewear.com'));
+          assert.ok(checkoutLiveOrigins.includes('https://www.orkahomewear.com'));
+          JS
+          npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+          node --test cloudflare/*.test.mjs
+          node scripts/checkout-security-static.cjs
+          node --test tests/storefront-cleanup.test.cjs tests/launch-storefront-sizes.test.mjs
+      - name: Prepare browser verification
+        run: |
+          set -euo pipefail
+          export ORKA_BROWSER_TOOLS="$RUNNER_TEMP/orka-browser-test"
+          npm install --prefix "$ORKA_BROWSER_TOOLS" --no-audit --no-fund playwright@1
+          "$ORKA_BROWSER_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
+          node tests/checkout-qa/verify-pages-release.mjs admin
+      - name: Deploy Pages and verify the cart
+        env:
+          ORKA_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          export ORKA_BROWSER_TOOLS="$RUNNER_TEMP/orka-browser-test"
+          bash scripts/publish-pages-release.sh

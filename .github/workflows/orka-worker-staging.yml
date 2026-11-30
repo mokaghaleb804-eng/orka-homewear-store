@@ -1,26 +1,27 @@
-name: ORKA Worker staging
+name: ORKA Worker and storefront validation
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [integration/orka-launch-current]
 permissions:
   contents: read
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/integration/orka-launch-current'
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Deploy disabled checkout scaffold
-        working-directory: cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify Worker, catalog and storefront builds
         run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          npx --yes wrangler@4 deploy --config wrangler.toml
-      - name: Verify checkout stays disabled
-        run: |
-          curl --fail --retry 5 --retry-all-errors https://orka-checkout.ghalb-38.workers.dev/health | jq -e '.checkoutEnabled == false'
+          npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+          node --test cloudflare/*.test.mjs tests/storefront-cleanup.test.cjs tests/launch-storefront-sizes.test.mjs
+          node scripts/checkout-security-static.cjs
+          node scripts/checkout-preview-smoke.cjs
+          node scripts/validate-launch-catalog.cjs --validate-draft
+          python3 scripts/build-pages-release.py "$RUNNER_TEMP/orka-pages"
+          python3 scripts/build-orders-pages.py "$RUNNER_TEMP/orka-orders"

@@ -12,56 +12,130 @@
 <body>
 <header class="top"><div class="topin"><div class="brand">ORKA <span style="color:#f0b8c7">Orders</span><small>HOMEWEAR · ADMIN</small></div><button id="logout" class="btn secondary hidden">تسجيل الخروج</button></div></header>
 <main class="wrap">
-<section id="loginPanel" class="panel login"><h1>إدارة طلبات ORKA</h1><p class="muted">سجّل الدخول بحساب Google المصرّح له كمدير في Firebase.</p><button id="login" class="btn red" style="width:100%">الدخول باستخدام Google</button><p class="small">هذه نسخة تجريبية منفصلة؛ لا تغيّر الموقع الرئيسي.</p></section>
+<section id="loginPanel" class="panel login"><h1>إدارة طلبات ORKA</h1><p class="muted">سجّل الدخول بحساب Google المصرّح له كمدير في Firebase.</p><button id="login" class="btn red" style="width:100%">الدخول باستخدام Google</button><p class="notice error hidden" id="loginError" role="alert"></p><p class="small">هذه نسخة تجريبية منفصلة؛ لا تغيّر الموقع الرئيسي.</p></section>
 <section id="denied" class="panel hidden"><h1>الحساب غير مصرح له</h1><p class="muted">تم تسجيل الدخول، لكن الحساب الحالي ليس ضمن حسابات الإدارة المعتمدة.</p><div id="authDiagnostics" class="notice" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">جارٍ فحص الحساب…</div><button id="deniedLogout" class="btn secondary">تسجيل الخروج</button></section>
 <div id="app" class="hidden">
 <section class="panel"><div class="heading"><div><h1>لوحة الطلبات</h1><p id="welcome" class="muted">جارٍ التحقق…</p></div><button id="refresh" class="btn secondary">تحديث الطلبات ↻</button></div>
 <div class="stats" style="margin-top:14px"><div class="stat"><small>الطلبات الحقيقية</small><strong id="countAll">0</strong></div><div class="stat"><small>بانتظار الإجراء</small><strong id="countPending">0</strong></div><div class="stat"><small>تم التسليم</small><strong id="countDone">0</strong></div></div>
-<div class="panel" style="margin-top:14px;background:#fffaf1"><strong>مختبر الطلبات الداخلي — TEST</strong><p class="small">متاح لكل أدمن معتمد. المحاكاة تُحفظ في هذا المتصفح فقط ولا تُرسل إلى Firebase أو تدخل المبيعات أو نقاط الولاء.</p><div class="tools"><input id="testCustomer" maxlength="80" placeholder="اسم العميل التجريبي"><input id="testProduct" maxlength="100" placeholder="اسم الموديل التجريبي"><input id="testSize" maxlength="20" placeholder="المقاس (مثلاً 6 سنوات)"><input id="testTotal" type="number" min="0" max="1000000" step="1" placeholder="السعر التجريبي بالجنيه"></div><button id="createTest" class="btn secondary" type="button">إنشاء طلب TEST محلي</button> <button id="clearTests" class="btn secondary" type="button">مسح طلبات TEST المحلية</button></div><div class="tools"><input id="search" type="search" placeholder="بحث بالاسم أو رقم الهاتف أو رقم الطلب"><select id="filter"><option value="all">كل الطلبات</option><option value="pending">طلبات جديدة</option><option value="delivered">تم التسليم</option><option value="other">حالات أخرى</option><option value="test">كل طلبات TEST</option></select></div>
+<div class="panel" style="margin-top:14px;background:#fffaf1"><strong>مختبر الطلبات الداخلي — TEST</strong><p class="small">متاح لكل أدمن معتمد. المحاكاة تُحفظ في هذا المتصفح فقط ولا تُرسل إلى Firebase أو تدخل المبيعات أو نقاط الولاء.</p><div class="tools"><input id="testCustomer" maxlength="80" placeholder="اسم العميل التجريبي"><input id="testProduct" maxlength="100" placeholder="اسم الموديل التجريبي"><input id="testSize" maxlength="20" placeholder="المقاس (مثلاً 6 سنوات)"><input id="testTotal" type="number" min="0" max="1000000" step="1" placeholder="السعر التجريبي بالجنيه"></div><button id="createTest" class="btn secondary" type="button">إنشاء طلب TEST محلي</button> <button id="clearTests" class="btn secondary" type="button">مسح طلبات TEST المحلية</button></div><div class="tools"><input id="search" type="search" placeholder="بحث بالاسم أو رقم الهاتف أو رقم الطلب"><select id="filter"><option value="all">كل الطلبات</option><option value="pending">طلبات جديدة</option><option value="shipped">تم الشحن</option><option value="delivered">تم التسليم</option><option value="other">حالات أخرى</option><option value="test">كل طلبات TEST</option></select></div>
 </section>
 <div id="message" class="notice hidden"></div><section id="orders" class="orders"></section>
-<p class="small">النسخة الحالية تدعم عرض الطلبات ومحاكاة TEST محليًا. تأكيد التسليم الحقيقي وإضافة النقاط متوقفان مؤقتًا لحين استكمال مراجعة الأمان. تغيير الحالات الأخرى غير مفعّل قبل مراجعة قواعد Firestore واعتمادها.</p>
+<p class="small">سجّل الشحن بعد تسليم الطلب لشركة الشحن، وسجّل التسليم بعد استلام العميل.</p>
 </div>
 </main>
 <script type="module">
+import {formatOrderReference} from './checkout/order-reference.mjs';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,setPersistence,browserLocalPersistence} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import {getFirestore,doc,getDoc,collection,getDocs,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js';
+import {getFirestore,doc,getDoc,collection,getDocs} from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js';
 const firebaseConfig={apiKey:"AIzaSyB3O_4JMgRni_EUWCaQzQ9dVuK4dRjJwtQ",authDomain:"orka-homewear-e63db.firebaseapp.com",projectId:"orka-homewear-e63db",storageBucket:"orka-homewear-e63db.firebasestorage.app",messagingSenderId:"437918635024",appId:"1:437918635024:web:24df6283d6067e258fe695"};
-const ENABLE_LIVE_DELIVERY=false; // Release gate: requires trusted pricing, server-side idempotent loyalty and runtime security review.
 const appFirebase=initializeApp(firebaseConfig),auth=getAuth(appFirebase),db=getFirestore(appFirebase);
 try{await setPersistence(auth,browserLocalPersistence)}catch(e){console.warn(e)}
 const $=id=>document.getElementById(id);let currentUser=null,allOrders=[],cloudOrders=[],authGeneration=0,loadGeneration=0;
+const fulfillmentEndpoint = 'https://orka-checkout.ghalb-38.workers.dev/admin/orders/';
+const fulfillmentInProgress = new Set();
+const fulfillmentActions = {
+  ship: {status:'shipped', previous:['pending','preparing'], question:'تسجيل الطلب كـ «تم الشحن»؟', success:'تم تسجيل شحن الطلب.'},
+  deliver: {status:'delivered', previous:['shipped'], question:'هل استلم العميل الطلب فعليًا؟', success:'تم تسجيل تسليم الطلب للعميل.'}
+};
 const testStorageKey=()=>currentUser?.uid?'orka_orders_local_test_v1_'+currentUser.uid:null;
 function readLocalTests(){try{const key=testStorageKey();const rows=key?JSON.parse(localStorage.getItem(key)||'[]'):[];return Array.isArray(rows)?rows.filter(x=>x?.isTest===true&&x?.localOnly===true).slice(0,50):[]}catch(e){return []}}
 function updateVisibleOrders(){allOrders=[...cloudOrders,...readLocalTests()].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));const realOrders=cloudOrders.filter(o=>!isTestOrder(o));$('countAll').textContent=realOrders.length;$('countPending').textContent=realOrders.filter(o=>o.status==='pending').length;$('countDone').textContent=realOrders.filter(o=>o.status==='delivered').length;renderOrders()}
 function storeLocalTests(rows){const key=testStorageKey();if(!key)throw Error('تسجيل الدخول مطلوب');localStorage.setItem(key,JSON.stringify(rows.slice(0,50)));updateVisibleOrders()}
 
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const isTestOrder=o=>o?.isTest===true||o?.test===true||o?.orderType==='test'||o?.environment==='test';
+const isTestOrder=o=>o?.isTest===true||o?.test===true||o?.localOnly===true||o?.preview===true||o?.synthetic===true||o?.orderType==='test'||o?.environment==='test';
+const canFulfill=(order,action)=>!isTestOrder(order)&&action.previous.includes(order.status);
 const money=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0?n.toLocaleString('ar-EG')+' جنيه':'مبلغ غير صالح';
 function message(t,err=false){$('message').textContent=t;$('message').classList.remove('hidden','error');if(err)$('message').classList.add('error')}
 function clearMessage(){$('message').classList.add('hidden')}
-$('login').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){message('تعذر تسجيل الدخول: '+(e.message||e),true)}};
+$('login').onclick=async()=>{
+  const loginError=$('loginError');
+  loginError.classList.add('hidden');
+  $('login').disabled=true;
+  try{
+    await signInWithPopup(auth,new GoogleAuthProvider());
+  }catch(error){
+    const messages={
+      'auth/unauthorized-domain':'عنوان اللوحة غير مسجل في إعدادات Firebase Authentication.',
+      'auth/popup-blocked':'المتصفح منع نافذة تسجيل الدخول. اسمح بفتح النافذة وحاول مرة تانية.',
+      'auth/popup-closed-by-user':'نافذة تسجيل الدخول اتقفلت قبل ما العملية تكتمل.'
+    };
+    loginError.textContent=messages[error.code]??'تعذر تسجيل الدخول. حاول مرة تانية.';
+    loginError.classList.remove('hidden');
+  }finally{
+    $('login').disabled=false;
+  }
+};
 $('logout').onclick=()=>signOut(auth);$('deniedLogout').onclick=()=>signOut(auth);
 onAuthStateChanged(auth,async user=>{const generation=++authGeneration;++loadGeneration;currentUser=user;clearMessage();cloudOrders=[];allOrders=[];$('orders').innerHTML='';$('loginPanel').classList.toggle('hidden',!!user);$('logout').classList.toggle('hidden',!user);$('app').classList.add('hidden');$('denied').classList.add('hidden');if(!user)return;
 try{const a=await getDoc(doc(db,'admins',user.uid));if(generation!==authGeneration||currentUser?.uid!==user.uid)return;if(!a.exists()||a.data().role!=='admin'){$('authDiagnostics').textContent=['البريد المستخدم: '+(user.email||'غير متاح'),'UID المستخدم: '+user.uid,'مشروع Firebase: '+firebaseConfig.projectId,'مسار التحقق: admins/'+user.uid,'مستند الأدمن موجود: '+(a.exists()?'نعم':'لا'),'قيمة role: '+(a.exists()?String(a.data().role??'غير موجودة'):'لا يوجد مستند')].join('\n');cloudOrders=[];allOrders=[];$('orders').innerHTML='';$('denied').classList.remove('hidden');return}$('app').classList.remove('hidden');$('welcome').textContent='أهلًا '+(user.displayName||user.email||'مدير ORKA');await loadOrders()}catch(e){if(generation!==authGeneration)return;message('تعذر التحقق من صلاحية المدير أو تحميل البيانات. راجع قواعد Firestore. '+(e.message||''),true)}});
-async function loadOrders(){const generation=authGeneration,loadId=++loadGeneration,uid=currentUser?.uid;if(!uid||$('app').classList.contains('hidden'))return;clearMessage();$('orders').innerHTML='<div class="panel">جاري تحميل الطلبات…</div>';try{const snap=await getDocs(collection(db,'orders'));if(generation!==authGeneration||loadId!==loadGeneration||currentUser?.uid!==uid)return;cloudOrders=snap.docs.map(d=>({id:d.id,...d.data()}));updateVisibleOrders()}catch(e){if(generation!==authGeneration||loadId!==loadGeneration||currentUser?.uid!==uid)return;cloudOrders=[];updateVisibleOrders();message('تعذر تحميل طلبات Firebase؛ المحاكاة المحلية متاحة فقط. '+(e.message||''),true)}}
-function renderOrders(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const rows=allOrders.filter(o=>{const hay=[o.id,o.customer,o.phone,o.gov,o.address].join(' ').toLowerCase();return (!q||hay.includes(q))&&(f==='all'||(f==='pending'&&!isTestOrder(o)&&o.status==='pending')||(f==='delivered'&&!isTestOrder(o)&&o.status==='delivered')||(f==='other'&&!isTestOrder(o)&&o.status!=='pending'&&o.status!=='delivered')||(f==='test'&&isTestOrder(o)))});if(!rows.length){$('orders').innerHTML='<div class="panel muted">مفيش طلبات مطابقة للبحث أو التصفية.</div>';return}
-$('orders').innerHTML=rows.map(o=>{const test=isTestOrder(o);const done=!test&&o.status==='delivered'&&o.pointsAwarded===true;const items=Array.isArray(o.items)?o.items.map(i=>safe(i.name||'منتج')+' — '+safe(i.color||'')+' — '+safe(i.size||'')+' × '+safe(i.qty??1)).join('<br>'):'—';return '<article class="order"><div class="orderhead"><span class="oid">طلب #'+safe(o.id)+'</span><span class="pill '+(done?'done':'')+'">'+safe(o.status||'pending')+'</span></div><div class="details"><b>العميل:</b> '+safe(o.customer||'')+'<br><b>الهاتف:</b> '+safe(o.phone||'')+'<br><b>المحافظة:</b> '+safe(o.gov||'')+'<br><b>العنوان:</b> '+safe(o.address||'')+'<br><b>ملاحظات:</b> '+safe(o.notes||'—')+'</div><div class="items">'+items+'</div><div class="total">'+money(o.total)+'</div><div class="orderfoot">'+(test?'<span class="small">طلب TEST محلي — الحالة: '+safe(TEST_LABELS[o.status]||o.status)+' · لا Firebase ولا نقاط ولاء</span>'+(o.cancelReason?'<div class="small">سبب الإلغاء: '+safe(o.cancelReason)+'</div>':'')+(TEST_STEPS.includes(o.status)&&o.status!=='delivered'?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn secondary" data-test-status="'+safe(o.id)+'" data-next-status="'+safe(TEST_STEPS[TEST_STEPS.indexOf(o.status)+1])+'">التالي: '+safe(TEST_LABELS[TEST_STEPS[TEST_STEPS.indexOf(o.status)+1]])+'</button><button type="button" class="btn red" data-test-cancel="'+safe(o.id)+'">إلغاء الطلب</button></div>':''):done?'<span class="pill done">تم التسليم واحتساب النقاط</span>':o.status==='pending'&&!o.uid?'<span class="small">طلب ضيف — لا يمكن احتساب نقاط دون حساب عميل مرتبط</span>':o.status==='pending'&&!ENABLE_LIVE_DELIVERY?'<span class="small">تأكيد التسليم ونقاط الولاء متوقفان مؤقتًا لحين مراجعة الأمان</span>':o.status==='pending'?'<button class="btn red" data-deliver="'+safe(o.id)+'">تأكيد الاستلام وإضافة النقاط</button>':'<span class="small">الحالة الحالية: '+safe(o.status||'غير محددة')+'</span>')+'</div></article>'}).join('');
-document.querySelectorAll('[data-deliver]').forEach(b=>b.onclick=()=>deliver(b.dataset.deliver,b));
+async function loadOrders(){const generation=authGeneration,loadId=++loadGeneration,uid=currentUser?.uid;if(!uid||$('app').classList.contains('hidden'))return;clearMessage();$('orders').innerHTML='<div class="panel">جاري تحميل الطلبات…</div>';try{const snap=await getDocs(collection(db,'orders'));if(generation!==authGeneration||loadId!==loadGeneration||currentUser?.uid!==uid)return;cloudOrders=snap.docs.map(d=>({...d.data(),id:d.id}));updateVisibleOrders()}catch(e){if(generation!==authGeneration||loadId!==loadGeneration||currentUser?.uid!==uid)return;cloudOrders=[];updateVisibleOrders();message('تعذر تحميل طلبات Firebase؛ المحاكاة المحلية متاحة فقط. '+(e.message||''),true)}}
+function renderOrders(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const refQuery=q.replace(/[#\s-]/g,'');const rows=allOrders.filter(o=>{const hay=[o.id,o.customer,o.phone,o.gov,o.address].join(' ').toLowerCase();const reference=formatOrderReference(o.id).toLowerCase().replace(/-/g,'');return (!q||hay.includes(q)||(refQuery&&reference.includes(refQuery)))&&(f==='all'||(f==='pending'&&!isTestOrder(o)&&o.status==='pending')||(['shipped','delivered'].includes(f)&&!isTestOrder(o)&&o.status===f)||(f==='other'&&!isTestOrder(o)&&!['pending','shipped','delivered'].includes(o.status))||(f==='test'&&isTestOrder(o)))});if(!rows.length){$('orders').innerHTML='<div class="panel muted">مفيش طلبات مطابقة للبحث أو التصفية.</div>';return}
+$('orders').innerHTML=rows.map(o=>{const test=isTestOrder(o);const localTest=o.localOnly===true&&o.isTest===true;const done=!test&&o.status==='delivered';const shipped=!test&&o.status==='shipped';const items=Array.isArray(o.items)?o.items.map(i=>safe(i.name||'منتج')+' — '+safe(i.color||'')+' — '+safe(i.size||'')+' × '+safe(i.qty??1)).join('<br>'):'—';return '<article class="order"><div class="orderhead"><span class="oid">طلب <bdi dir="ltr">'+safe(formatOrderReference(o.id))+'</bdi></span><span class="pill '+(done||shipped?'done':'')+'">'+safe(Object.hasOwn(STATUS_LABELS,o.status)?STATUS_LABELS[o.status]:o.status||'غير محددة')+'</span></div><div class="details"><b>العميل:</b> '+safe(o.customer||'')+'<br><b>الهاتف:</b> '+safe(o.phone||'')+'<br><b>المحافظة:</b> '+safe(o.gov||'')+'<br><b>العنوان:</b> '+safe(o.address||'')+'<br><b>ملاحظات:</b> '+safe(o.notes||'—')+'</div><div class="items">'+items+'</div><div class="total">'+money(o.totalEGP??o.total)+'</div>'+(Number.isSafeInteger(o.shippingEGP)?'<div class="small">المنتجات '+money(o.subtotalEGP)+' · الشحن '+money(o.shippingEGP)+' · الدفع عند الاستلام</div>':'')+'<div class="orderfoot">'+fulfillmentButton(o)+(test?'<span class="small">'+(localTest?'طلب TEST محلي':'طلب TEST')+' — الحالة: '+safe(STATUS_LABELS[o.status]||o.status)+' · لا نقاط ولاء</span>'+(o.cancelReason?'<div class="small">سبب الإلغاء: '+safe(o.cancelReason)+'</div>':'')+(localTest&&TEST_STEPS.includes(o.status)&&o.status!=='delivered'?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn secondary" data-test-status="'+safe(o.id)+'" data-next-status="'+safe(TEST_STEPS[TEST_STEPS.indexOf(o.status)+1])+'">التالي: '+safe(STATUS_LABELS[TEST_STEPS[TEST_STEPS.indexOf(o.status)+1]])+'</button><button type="button" class="btn red" data-test-cancel="'+safe(o.id)+'">إلغاء الطلب</button></div>':''):done?'<span class="pill done">تم التسليم'+(o.pointsAwarded===true?' واحتساب النقاط':'')+'</span>':'')+'</div></article>'}).join('');
+document.querySelectorAll('[data-fulfillment]').forEach(button=>{
+  button.onclick=()=>saveFulfillment(button.dataset.orderId,button.dataset.fulfillment,button);
+});
 document.querySelectorAll('[data-test-status]').forEach(b=>b.onclick=()=>changeTestStatus(b.dataset.testStatus,b.dataset.nextStatus));
 document.querySelectorAll('[data-test-cancel]').forEach(b=>b.onclick=()=>cancelTestOrder(b.dataset.testCancel));
 }
 const TEST_STEPS=['pending','preparing','shipped','delivered'];
-const TEST_LABELS={pending:'جديد',preparing:'قيد التجهيز',shipped:'تم الشحن',delivered:'تم التسليم',cancelled:'ملغي'};
+const STATUS_LABELS={pending:'جديد',preparing:'قيد التجهيز',shipped:'تم الشحن',delivered:'تم التسليم',cancelled:'ملغي'};
+function fulfillmentButton(order) {
+  const name = order.status === 'shipped' ? 'deliver' : 'ship';
+  const action = fulfillmentActions[name];
+  if (!canFulfill(order,action)) return '';
+  const saving = fulfillmentInProgress.has(order.id);
+  return '<button type="button" class="btn secondary" data-order-id="'+safe(order.id)+
+    '" data-fulfillment="'+name+'"'+(saving?' disabled':'')+'>'+
+    (saving?'جارٍ الحفظ…':STATUS_LABELS[action.status])+'</button>';
+}
+
+async function saveFulfillment(id, name, button) {
+  const user = currentUser, generation = authGeneration;
+  const order = cloudOrders.find(order => order.id === id);
+  const action = Object.hasOwn(fulfillmentActions,name) ? fulfillmentActions[name] : null;
+  if (!user || !order || !action || !canFulfill(order,action) || fulfillmentInProgress.has(id)) return;
+  if (!confirm(action.question)) return;
+
+  fulfillmentInProgress.add(id);
+  button.disabled = true;
+  button.textContent = 'جارٍ الحفظ…';
+  clearMessage();
+  try {
+    const token = await user.getIdToken();
+    if (authGeneration !== generation) return;
+    const response = await fetch(fulfillmentEndpoint + name, {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({orderId: id}),
+      signal: AbortSignal.timeout(30000)
+    });
+    const result = await response.json();
+    if (authGeneration !== generation) return;
+    if (response.status === 409 || response.status === 404) {
+      await loadOrders();
+      if (authGeneration === generation) message('اتغيرت حالة الطلب. راجع الحالة بعد التحديث.', true);
+      return;
+    }
+    if (!response.ok || result.status !== action.status) throw Error();
+    cloudOrders = cloudOrders.map(order => order.id === id ? {...order, status: action.status} : order);
+    updateVisibleOrders();
+    message(action.success);
+  } catch {
+    if (authGeneration === generation) message('تعذر تأكيد حفظ الحالة. حدّث الطلبات وراجع الحالة قبل المحاولة مرة تانية.', true);
+  } finally {
+    fulfillmentInProgress.delete(id);
+    if (authGeneration === generation) renderOrders();
+  }
+}
 function changeTestStatus(id,next){
  if(!currentUser||$('app').classList.contains('hidden'))return;
  const rows=readLocalTests(),order=rows.find(x=>x.id===id);
  if(!order||!order.localOnly||!order.isTest||order.status==='cancelled')return message('طلب TEST غير متاح',true);
  const index=TEST_STEPS.indexOf(order.status);
  if(index<0||TEST_STEPS[index+1]!==next)return message('انتقال الحالة غير مسموح',true);
- if(!confirm('تغيير حالة الطلب التجريبي إلى '+TEST_LABELS[next]+'؟'))return;
+ if(!confirm('تغيير حالة الطلب التجريبي إلى '+STATUS_LABELS[next]+'؟'))return;
  order.status=next;order.statusUpdatedAt=Date.now();storeLocalTests(rows);
  message('تم تحديث طلب TEST محليًا فقط. لم يتم تعديل Firebase أو نقاط الولاء.');
 }
@@ -78,7 +152,6 @@ function cancelTestOrder(id){
  storeLocalTests(rows);message('تم إلغاء طلب TEST محليًا فقط، دون تغيير Firebase.');
 }
 
-async function deliver(id,button){if(!ENABLE_LIVE_DELIVERY){message('إجراء التسليم ونقاط الولاء غير مفعّل في النسخة التجريبية لحين اعتماد التسعير الموثوق.',true);return}if(!currentUser)return;if(!confirm('هل تأكدت أن العميل استلم الطلب فعليًا؟ سيتم إضافة النقاط مرة واحدة.'))return;button.disabled=true;button.textContent='جارٍ التأكيد…';try{const result=await runTransaction(db,async tx=>{const orderRef=doc(db,'orders',id),os=await tx.get(orderRef);if(!os.exists())throw Error('الطلب غير موجود');const o=os.data();if(isTestOrder(o))throw Error('طلب تجريبي: ممنوع تأكيد التسليم أو إضافة نقاط');if(o.status!=='pending'||o.pointsAwarded===true)throw Error('تم اعتماد الطلب من قبل أو تغيرت حالته');if(typeof o.uid!=='string'||!o.uid)throw Error('الطلب لا يحتوي على حساب عميل مرتبط؛ لم يتم تغيير شيء');const customerRef=doc(db,'customers',o.uid),cs=await tx.get(customerRef);if(!cs.exists())throw Error('ملف العميل غير موجود؛ لم يتم تغيير شيء');const storedPoints=cs.data().points; if(storedPoints!==undefined && (!Number.isInteger(storedPoints)||storedPoints<0))throw Error('رصيد نقاط العميل غير صالح؛ لم يتم تغيير شيء'); if(typeof o.total!=='number'||!Number.isFinite(o.total)||o.total<0)throw Error('إجمالي الطلب غير صالح؛ لم يتم تغيير شيء'); const points=storedPoints===undefined?0:storedPoints,added=Math.floor(o.total/50);tx.update(customerRef,{points:points+added});tx.update(orderRef,{status:'delivered',pointsAwarded:true,pointsAwardedAt:serverTimestamp()});return added});message('تم تأكيد التسليم وإضافة '+result+' نقطة.');await loadOrders()}catch(e){message('لم يتم اعتماد الطلب: '+(e.message||e),true);button.disabled=false;button.textContent='تأكيد الاستلام وإضافة النقاط'}}
 $('createTest').onclick=()=>{if(!$('app').classList.contains('hidden')&&currentUser){const customer=$('testCustomer').value.trim(),product=$('testProduct').value.trim(),size=$('testSize').value.trim(),total=Number($('testTotal').value);if(!customer||!product||!size||$('testTotal').value===''||!Number.isFinite(total)||total<0||total>1000000){message('أدخل الاسم والموديل والمقاس وسعرًا صحيحًا.',true);return}try{const order={id:'TEST-LOCAL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),isTest:true,localOnly:true,status:'pending',customer,phone:'—',gov:'تجريبي',address:'محاكاة محلية فقط',notes:'لا يوجد تسجيل في Firebase',items:[{name:product,size,qty:1,price:total}],total,createdAt:{seconds:Math.floor(Date.now()/1000)}};storeLocalTests([order,...readLocalTests()]);$('filter').value='test';renderOrders();message('تم إنشاء طلب TEST محلي. غير ظاهر لباقي الأدمن أو Firebase.')}catch(e){message('تعذر حفظ المحاكاة محليًا: '+(e.message||e),true)}}};
 $('clearTests').onclick=()=>{if($('app').classList.contains('hidden')||!currentUser)return;if(!confirm('مسح كل طلبات TEST المحفوظة في هذا المتصفح لهذا الأدمن؟'))return;try{storeLocalTests([]);message('تم مسح الطلبات التجريبية المحلية.')}catch(e){message('تعذر المسح: '+(e.message||e),true)}};
 $('refresh').onclick=loadOrders;$('search').addEventListener('input',renderOrders);$('filter').addEventListener('change',renderOrders);

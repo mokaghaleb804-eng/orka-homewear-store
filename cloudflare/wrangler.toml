@@ -1,0 +1,9 @@
+name = "orka-checkout"
+main = "worker.js"
+compatibility_date = "2026-11-28"
+workers_dev = true
+
+[[ratelimits]]
+name = "CHECKOUT_RATE_LIMIT"
+namespace_id = "43791863"
+simple = { limit = 12, period = 60 }
